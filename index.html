@@ -1794,11 +1794,20 @@
     import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'sann-teck-it-pos';
-    let firebaseConfig = null;
+    let firebaseConfig = {
+      apiKey: "AIzaSyBUbZ4Mi5HlFkVoP9qopQ1M-Ic0YBrhtyY",
+      authDomain: "sann-teck-it-pos.firebaseapp.com",
+      projectId: "sann-teck-it-pos",
+      storageBucket: "sann-teck-it-pos.firebasestorage.app",
+      messagingSenderId: "516309151317",
+      appId: "1:516309151317:web:72cfd26a75ccdf24986edc"
+    };
     try {
-      firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = JSON.parse(__firebase_config);
+      }
     } catch (e) {
-      firebaseConfig = null;
+      // Fallback to embedded SANN TECK IT Firebase config
     }
 
     let isApplyingRemote = false;
