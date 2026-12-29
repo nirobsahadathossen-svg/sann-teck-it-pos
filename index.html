@@ -135,6 +135,14 @@
             <label class="block text-xs font-semibold text-slate-600 mb-1">POS Hardware Fee (৳) — optional</label>
             <input id="cm-pos" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
           </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Campaign Discount (৳)</label>
+            <input id="cm-discount" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="0" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">VAT / Tax (%)</label>
+            <input id="cm-vat" type="number" min="0" step="any" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="0" />
+          </div>
         </div>
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
           <button type="button" onclick="closeClientModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Cancel</button>
@@ -217,6 +225,55 @@
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closePwdModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Cancel</button>
         <button onclick="confirmPwdModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">Verify</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cancel / Delete Sale Reason Modal -->
+  <div id="cancel-sale-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+        <h3 class="text-sm font-extrabold text-rose-700">Cancel Sale / Order</h3>
+        <button onclick="closeCancelSaleModal()" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <p class="text-xs text-slate-500">Select or write the reason for cancelling this sale. Stock will be restored automatically.</p>
+      <input type="hidden" id="cs-sale-id" />
+      <select id="cs-reason-preset" onchange="const r=document.getElementById('cs-reason-text'); if(this.value) r.value=this.value;" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500">
+        <option value="">-- Select Preset Reason (Optional) --</option>
+        <option value="Customer changed mind">Customer changed mind</option>
+        <option value="Wrong item / billing error">Wrong item / billing error</option>
+        <option value="Defective / damaged product">Defective / damaged product</option>
+        <option value="Payment issue / unpaid">Payment issue / unpaid</option>
+        <option value="Duplicate order">Duplicate order</option>
+      </select>
+      <textarea id="cs-reason-text" rows="2" required placeholder="Write cancellation reason (required)..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeCancelSaleModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Back</button>
+        <button type="button" onclick="confirmCancelSale()" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Confirm Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Universal Action Reason Modal (For Inventory Delete & Wastage Delete) -->
+  <div id="action-reason-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+        <h3 id="ar-title" class="text-sm font-extrabold text-rose-700">Reason Required</h3>
+        <button onclick="closeActionReasonModal()" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <p id="ar-subtitle" class="text-xs text-slate-500">Enter the reason for this action. It will be recorded in history and Excel export.</p>
+      <select id="ar-preset" onchange="const r=document.getElementById('ar-text'); if(this.value) r.value=this.value;" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500">
+        <option value="">-- Select Preset Reason (Optional) --</option>
+        <option value="Wrong entry / mistake">Wrong entry / mistake</option>
+        <option value="Expired / damaged stock">Expired / damaged stock</option>
+        <option value="Duplicate record">Duplicate record</option>
+        <option value="Discontinued item">Discontinued item</option>
+        <option value="Adjusted after physical count">Adjusted after physical count</option>
+      </select>
+      <textarea id="ar-text" rows="2" required placeholder="Write reason (required)..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-rose-500"></textarea>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeActionReasonModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Back</button>
+        <button type="button" onclick="confirmActionReasonModal()" class="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Confirm</button>
       </div>
     </div>
   </div>
@@ -463,6 +520,10 @@
       clientTab: 'pos',
       clientCode: null,
       cart: [],
+      cartDiscount: 0,
+      cartDiscountType: 'flat', // 'flat' | 'pct'
+      cartDiscountReason: '',
+      cartVatPct: 0,
       editingProductId: null,
       editingWastageId: null,
       activeSettingsFolder: null,
@@ -472,6 +533,28 @@
     };
 
     let pwdCallback = null;
+    let actionReasonCallback = null;
+
+    function openActionReasonModal(title, subtitle, cb) {
+      actionReasonCallback = cb;
+      document.getElementById('ar-title').textContent = title || 'Reason Required';
+      document.getElementById('ar-subtitle').textContent = subtitle || 'Enter the reason for this action.';
+      document.getElementById('ar-preset').value = '';
+      document.getElementById('ar-text').value = '';
+      document.getElementById('action-reason-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('ar-text').focus(), 50);
+    }
+    function closeActionReasonModal() {
+      document.getElementById('action-reason-modal').classList.add('hidden');
+      actionReasonCallback = null;
+    }
+    function confirmActionReasonModal() {
+      const reason = document.getElementById('ar-text').value.trim();
+      if (!reason) return showToast('Please enter a reason!', 'error');
+      const cb = actionReasonCallback;
+      closeActionReasonModal();
+      if (cb) cb(reason);
+    }
 
     function showToast(msg, type = 'success') {
       const el = document.getElementById('toast');
@@ -559,6 +642,8 @@
       document.getElementById('cm-fee').value = c ? c.fee : 1500;
       document.getElementById('cm-setup').value = c ? (c.setupFee || 0) : 5000;
       document.getElementById('cm-pos').value = c ? (c.posFee || 0) : 0;
+      document.getElementById('cm-discount').value = c ? (c.discount || 0) : 0;
+      document.getElementById('cm-vat').value = c ? (c.vatPct || 0) : 0;
       document.getElementById('client-modal').classList.remove('hidden');
     }
     function closeClientModal() { document.getElementById('client-modal').classList.add('hidden'); }
@@ -575,7 +660,9 @@
         tier: document.getElementById('cm-tier').value,
         fee: Number(document.getElementById('cm-fee').value || 0),
         setupFee: Number(document.getElementById('cm-setup').value || 0),
-        posFee: Number(document.getElementById('cm-pos').value || 0)
+        posFee: Number(document.getElementById('cm-pos').value || 0),
+        discount: Number(document.getElementById('cm-discount').value || 0),
+        vatPct: Number(document.getElementById('cm-vat').value || 0)
       };
       if (id) {
         const c = state.clients.find(x => x.id === id);
@@ -583,7 +670,10 @@
         showToast('Client updated!');
       } else {
         const today = new Date().toISOString().slice(0, 10);
-        const total = obj.setupFee + obj.posFee + obj.fee;
+        const subtotal = obj.setupFee + obj.posFee + obj.fee;
+        const taxable = Math.max(0, subtotal - obj.discount);
+        const vatAmt = +(taxable * (obj.vatPct / 100)).toFixed(2);
+        const total = +(taxable + vatAmt).toFixed(2);
         const newClient = { id: 'c_' + Date.now(), ...obj, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: total }] };
         state.clients.push(newClient);
         closeClientModal();
@@ -729,6 +819,16 @@
 
       document.getElementById('dash-modal').classList.remove('hidden');
     }
+    function openClientHistoryModal(id) {
+      session.historyClientId = id;
+      const c = state.clients.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('hm-title').textContent = `${c.shopName} — Payments`;
+      document.getElementById('hm-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('hm-amount').value = c.fee || 1500;
+      renderHistoryList(c);
+      document.getElementById('history-modal').classList.remove('hidden');
+    }
     function closeHistoryModal() { document.getElementById('history-modal').classList.add('hidden'); }
     function renderHistoryList(c) {
       const list = document.getElementById('hm-list');
@@ -778,7 +878,12 @@
         { name: `1 Month Advance Subscription (${c.tier} Member)`, qty: 1, unit: 'Month', price: c.fee || 0 }
       ];
       if ((c.posFee || 0) > 0) items.push({ name: 'POS Hardware Package', qty: 1, unit: 'Set', price: c.posFee });
-      const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+      const subtotal = items.reduce((s, i) => s + i.qty * i.price, 0);
+      const discount = Number(c.discount || 0);
+      const vatPct = Number(c.vatPct || 0);
+      const taxable = Math.max(0, subtotal - discount);
+      const vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
+      const total = +(taxable + vatAmount).toFixed(2);
       showInvoicePad({
         isAdminBill: true,
         invoiceNo: 'SANN-' + c.code + '-' + new Date().getFullYear(),
@@ -790,7 +895,7 @@
         customerName: c.shopName,
         customerPhone: `${c.owner} • ${c.phone}`,
         footer: `Congratulations! Welcome to SANN TECK IT as a ${c.tier} Member.`,
-        items, total
+        items, subtotal, discount, vatPct, vatAmount, total
       });
     }
 
@@ -799,6 +904,12 @@
       const sale = cData.sales.find(s => s.id === saleId);
       if (!sale) return;
       const cfg = cData.settings;
+      const subtotal = sale.subtotal !== undefined ? sale.subtotal : sale.items.reduce((s, i) => s + i.qty * i.price, 0);
+      const discount = Number(sale.discount || 0);
+      const discountLabel = sale.discountLabel || '';
+      const discountReason = sale.discountReason || '';
+      const vatPct = Number(sale.vatPct || 0);
+      const vatAmount = sale.vatAmount !== undefined ? sale.vatAmount : +((Math.max(0, subtotal - discount) * (vatPct / 100)).toFixed(2));
       showInvoicePad({
         isAdminBill: false,
         invoiceNo: sale.invoiceNo,
@@ -806,11 +917,14 @@
         companyName: cfg.companyName,
         phone: cfg.phone,
         address: cfg.address,
+        tin: cfg.tin || '',
+        bin: cfg.bin || '',
         logo: cfg.logo,
         customerName: sale.customer || 'Walk-in Customer',
         customerPhone: '',
         footer: cfg.footer || 'Thank You! Please Come Again.',
         items: sale.items,
+        subtotal, discount, discountLabel, discountReason, vatPct, vatAmount,
         total: sale.total
       });
     }
@@ -855,10 +969,11 @@
                   <h2 class="text-xl font-black text-slate-900 tracking-tight">${r.companyName}</h2>
                   <p class="text-xs text-slate-600">${r.phone || ''}</p>
                   <p class="text-[11px] text-slate-500">${r.address || ''}</p>
+                  ${(r.tin || r.bin) ? `<p class="text-[10px] font-mono font-bold text-slate-700 mt-0.5">${r.tin ? `TIN: ${r.tin}` : ''}${r.tin && r.bin ? ' • ' : ''}${r.bin ? `BIN: ${r.bin}` : ''}</p>` : ''}
                 </div>
               </div>
               <div class="text-right">
-                <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-[11px] font-bold uppercase tracking-wider mb-1">Official Invoice</span>
+                <span class="inline-block px-3 py-1 rounded-full ${r.bin ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-sky-100 text-sky-800'} text-[11px] font-bold uppercase tracking-wider mb-1">${r.bin ? 'Mushak-6.3 / Tax Invoice' : 'Official Invoice'}</span>
                 <div class="text-xs font-mono font-bold text-slate-800">${r.invoiceNo}</div>
                 <div class="text-[11px] text-slate-500">Date: ${r.date}</div>
               </div>
@@ -883,9 +998,18 @@
             </table>
 
             <div class="flex justify-end">
-              <div class="w-56 p-3 rounded-xl bg-slate-900 text-white flex justify-between items-center">
-                <span class="text-xs font-semibold text-slate-300">Grand Total</span>
-                <span class="text-lg font-black">${money(r.total)}</span>
+              <div class="w-64 space-y-1.5 text-xs">
+                <div class="flex justify-between px-3 text-slate-600"><span>Subtotal</span><span class="font-bold text-slate-800">${money(r.subtotal ?? r.total)}</span></div>
+                ${(r.discount || 0) > 0 ? `<div class="flex justify-between px-3 text-emerald-700"><span>Discount ${r.discountLabel ? `(${r.discountLabel})` : ''}</span><span class="font-bold">-${money(r.discount)}</span></div>` : ''}
+                ${(r.discountReason) ? `<div class="px-3 text-[10px] text-emerald-600 italic text-right">Reason: ${r.discountReason}</div>` : ''}
+                ${(r.vatPct || 0) > 0 ? `<div class="flex justify-between px-3 text-slate-600"><span>VAT / Tax (${r.vatPct}%)</span><span class="font-bold text-slate-800">+${money(r.vatAmount || 0)}</span></div>` : ''}
+                <div class="p-3 rounded-xl bg-slate-900 text-white flex justify-between items-center mt-1">
+                  <div>
+                    <div class="text-xs font-semibold text-slate-300">Grand Total</div>
+                    ${(r.vatPct || 0) > 0 ? `<div class="text-[9px] text-sky-300 font-semibold">(Including ${r.vatPct}% VAT)</div>` : `<div class="text-[9px] text-slate-400">(Incl. VAT / Tax)</div>`}
+                  </div>
+                  <span class="text-lg font-black">${money(r.total)}</span>
+                </div>
               </div>
             </div>
 
@@ -940,7 +1064,16 @@
       if (!session.cart.length) return showToast('Cart is empty!', 'error');
       const cData = state.corners[session.activeCorner];
       const customer = (document.getElementById('pos-customer')?.value || '').trim() || 'Walk-in Customer';
-      const total = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+      const subtotal = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+      const rawDisc = Math.max(0, Number(session.cartDiscount || 0));
+      const discType = session.cartDiscountType === 'pct' ? 'pct' : 'flat';
+      const discount = discType === 'pct' ? +((subtotal * Math.min(100, rawDisc) / 100).toFixed(2)) : Math.min(subtotal, rawDisc);
+      const discountLabel = rawDisc > 0 ? (discType === 'pct' ? `${rawDisc}%` : `৳${rawDisc}`) : '';
+      const discountReason = (session.cartDiscountReason || '').trim();
+      const vatPct = Math.max(0, Number(session.cartVatPct || 0));
+      const taxable = Math.max(0, subtotal - discount);
+      const vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
+      const total = +(taxable + vatAmount).toFixed(2);
       session.cart.forEach(item => {
         const p = cData.products.find(x => x.id === item.id);
         if (p) p.stock = Math.max(0, +(p.stock - item.qty).toFixed(3));
@@ -951,10 +1084,23 @@
         date: new Date().toLocaleDateString('en-US'),
         customer,
         items: [...session.cart],
-        total
+        subtotal,
+        discount,
+        discountType: discType,
+        discountInput: rawDisc,
+        discountLabel,
+        discountReason,
+        vatPct,
+        vatAmount,
+        total,
+        status: 'completed'
       };
       cData.sales.unshift(sale);
       session.cart = [];
+      session.cartDiscount = 0;
+      session.cartDiscountType = 'flat';
+      session.cartDiscountReason = '';
+      session.cartVatPct = 0;
       saveState();
       showToast('Sale completed!');
       openReceiptModal(sale);
@@ -963,20 +1109,35 @@
 
     function openReceiptModal(sale) {
       const cfg = state.corners[session.activeCorner].settings;
+      const subtotal = sale.subtotal !== undefined ? sale.subtotal : sale.items.reduce((s, i) => s + i.qty * i.price, 0);
+      const discount = Number(sale.discount || 0);
+      const vatPct = Number(sale.vatPct || 0);
+      const vatAmount = sale.vatAmount !== undefined ? sale.vatAmount : +((Math.max(0, subtotal - discount) * (vatPct / 100)).toFixed(2));
       const rows = sale.items.map(i => `
         <div class="flex justify-between"><span>${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}</span><span>${money(i.qty * i.price)}</span></div>
       `).join('');
       document.getElementById('receipt-body').innerHTML = `
         <div class="text-center border-b border-dashed border-slate-400 pb-2">
-          ${cfg.logo ? `<img src="${cfg.logo}" class="w-10 h-10 object-contain mx-auto mb-1" />` : ''}
+          ${cfg.logo ? `<img src="${cfg.logo}" class="w-10 h-10 object-contain mx-auto mb-1 grayscale contrast-150" />` : ''}
+          ${cfg.bin ? `<div class="text-[9px] font-black uppercase tracking-wider text-slate-900 mb-0.5">Mushak-6.3 / Tax Invoice</div>` : ''}
           <div class="font-bold text-sm">${cfg.companyName}</div>
           <div class="text-[10px]">${cfg.phone}</div>
           <div class="text-[10px]">${cfg.address}</div>
+          ${(cfg.tin || cfg.bin) ? `<div class="text-[9px] font-bold mt-0.5">${cfg.tin ? `TIN: ${cfg.tin}` : ''}${cfg.tin && cfg.bin ? ' | ' : ''}${cfg.bin ? `BIN: ${cfg.bin}` : ''}</div>` : ''}
         </div>
         <div class="flex justify-between text-[10px]"><span>Inv: ${sale.invoiceNo}</span><span>${sale.date}</span></div>
         <div class="text-[10px]">Customer: ${sale.customer}</div>
         <div class="border-y border-dashed border-slate-400 py-2 space-y-1">${rows}</div>
-        <div class="flex justify-between font-bold text-xs"><span>TOTAL</span><span>${money(sale.total)}</span></div>
+        <div class="space-y-0.5 text-[10px]">
+          <div class="flex justify-between"><span>Subtotal</span><span>${money(subtotal)}</span></div>
+          ${discount > 0 ? `<div class="flex justify-between"><span>Discount ${sale.discountLabel ? `(${sale.discountLabel})` : ''}</span><span>-${money(discount)}</span></div>` : ''}
+          ${sale.discountReason ? `<div class="text-[9px] text-slate-500 italic">Reason: ${sale.discountReason}</div>` : ''}
+          ${vatPct > 0 ? `<div class="flex justify-between"><span>VAT (${vatPct}%)</span><span>+${money(vatAmount)}</span></div>` : ''}
+        </div>
+        <div class="flex justify-between font-bold text-xs border-t border-dashed border-slate-400 pt-1">
+          <span>TOTAL ${vatPct > 0 ? `(Incl. ${vatPct}% VAT)` : '(Incl. VAT)'}</span>
+          <span>${money(sale.total)}</span>
+        </div>
         <div class="text-center text-[10px] pt-2 text-slate-500">${cfg.footer}</div>`;
       document.getElementById('receipt-modal').classList.remove('hidden');
     }
@@ -1016,31 +1177,42 @@
     function cancelEditProduct() { session.editingProductId = null; render(); }
     function deleteProduct(id) {
       requestOwnerPwd(() => {
-        const cData = state.corners[session.activeCorner];
-        cData.products = cData.products.filter(x => x.id !== id);
-        saveState();
-        showToast('Product deleted.');
-        render();
+        openActionReasonModal(
+          'Delete Inventory Product',
+          'Write the reason for deleting this product. It will be saved in audit logs.',
+          (reason) => {
+            const cData = state.corners[session.activeCorner];
+            const p = cData.products.find(x => x.id === id);
+            if (p) {
+              cData.deletedProducts = cData.deletedProducts || [];
+              cData.deletedProducts.unshift({
+                id: p.id,
+                name: p.name,
+                sku: p.sku,
+                stock: p.stock,
+                unit: p.unit || 'Pcs',
+                price: p.price,
+                reason,
+                deletedAt: new Date().toLocaleString('en-US')
+              });
+            }
+            cData.products = cData.products.filter(x => x.id !== id);
+            saveState();
+            showToast('Product deleted & reason saved.');
+            render();
+          }
+        );
       });
     }
 
     function deleteSale(id) {
       requestOwnerPwd(() => {
-        const cData = state.corners[session.activeCorner];
-        const sale = cData.sales.find(s => s.id === id);
-        if (sale) {
-          sale.items.forEach(it => {
-            const p = cData.products.find(x => x.id === it.id);
-            if (p) p.stock = +(p.stock + it.qty).toFixed(3);
-          });
-        }
-        cData.sales = cData.sales.filter(s => s.id !== id);
-        saveState();
-        showToast('Sale deleted & stock restored.');
-        render();
+        document.getElementById('cs-sale-id').value = id;
+        document.getElementById('cs-reason-preset').value = '';
+        document.getElementById('cs-reason-text').value = '';
+        document.getElementById('cancel-sale-modal').classList.remove('hidden');
       });
     }
-
     function startEditSale(id) {
       requestOwnerPwd(() => {
         const cData = state.corners[session.activeCorner];
@@ -1069,13 +1241,19 @@
       const id = document.getElementById('es-id').value;
       const sale = state.corners[session.activeCorner]?.sales.find(s => s.id === id);
       if (!sale) return;
-      let total = 0;
+      let subtotal = 0;
       document.querySelectorAll('.es-qty-input').forEach(inp => {
         const idx = Number(inp.dataset.idx);
         const qty = Math.max(0, Number(inp.value || 0));
-        if (sale.items[idx]) total += qty * sale.items[idx].price;
+        if (sale.items[idx]) subtotal += qty * sale.items[idx].price;
       });
-      document.getElementById('es-total').textContent = money(total);
+      const discount = sale.discountType === 'pct'
+        ? +((subtotal * Math.min(100, Number(sale.discountInput || 0)) / 100).toFixed(2))
+        : Math.min(subtotal, Number(sale.discount || 0));
+      const vatPct = Number(sale.vatPct || 0);
+      const taxable = Math.max(0, subtotal - discount);
+      const vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
+      document.getElementById('es-total').textContent = money(+(taxable + vatAmount).toFixed(2));
     }
     function saveEditedSale(e) {
       e.preventDefault();
@@ -1085,7 +1263,7 @@
       if (!sale) return;
       const inputs = Array.from(document.querySelectorAll('.es-qty-input'));
       const newItems = [];
-      let newTotal = 0;
+      let newSubtotal = 0;
       sale.items.forEach((it, idx) => {
         const newQty = Math.max(0, Number(inputs[idx]?.value || 0));
         const diff = newQty - it.qty;
@@ -1093,7 +1271,7 @@
         if (p) p.stock = Math.max(0, +(p.stock - diff).toFixed(3));
         if (newQty > 0) {
           newItems.push({ ...it, qty: newQty });
-          newTotal += newQty * it.price;
+          newSubtotal += newQty * it.price;
         }
       });
       if (!newItems.length) {
@@ -1102,11 +1280,42 @@
       } else {
         sale.customer = document.getElementById('es-customer').value.trim() || 'Walk-in Customer';
         sale.items = newItems;
-        sale.total = newTotal;
+        sale.subtotal = newSubtotal;
+        const discount = sale.discountType === 'pct'
+          ? +((newSubtotal * Math.min(100, Number(sale.discountInput || 0)) / 100).toFixed(2))
+          : Math.min(newSubtotal, Number(sale.discount || 0));
+        const vatPct = Number(sale.vatPct || 0);
+        const taxable = Math.max(0, newSubtotal - discount);
+        sale.discount = discount;
+        sale.vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
+        sale.total = +(taxable + sale.vatAmount).toFixed(2);
         showToast('Sale updated & stock adjusted!');
       }
       saveState();
       closeEditSaleModal();
+      render();
+    }
+    function closeCancelSaleModal() {
+      document.getElementById('cancel-sale-modal').classList.add('hidden');
+    }
+    function confirmCancelSale() {
+      const id = document.getElementById('cs-sale-id').value;
+      const reason = document.getElementById('cs-reason-text').value.trim();
+      if (!reason) return showToast('Please enter a cancellation reason!', 'error');
+      const cData = state.corners[session.activeCorner];
+      const sale = cData.sales.find(s => s.id === id);
+      if (sale && sale.status !== 'cancelled') {
+        sale.items.forEach(it => {
+          const p = cData.products.find(x => x.id === it.id);
+          if (p) p.stock = +(p.stock + it.qty).toFixed(3);
+        });
+        sale.status = 'cancelled';
+        sale.cancelReason = reason;
+        sale.cancelledAt = new Date().toLocaleString('en-US');
+        saveState();
+        showToast('Sale cancelled, reason saved & stock restored.');
+      }
+      closeCancelSaleModal();
       render();
     }
 
@@ -1155,16 +1364,24 @@
     }
     function deleteWastage(id) {
       requestOwnerPwd(() => {
-        const cData = state.corners[session.activeCorner];
-        const w = cData.wastage.find(x => x.id === id);
-        if (w) {
-          const p = cData.products.find(x => x.id === w.productId || x.name === w.name);
-          if (p) p.stock = +(p.stock + w.qty).toFixed(3);
-        }
-        cData.wastage = cData.wastage.filter(x => x.id !== id);
-        saveState();
-        showToast('Wastage deleted & stock restored.');
-        render();
+        openActionReasonModal(
+          'Delete Wastage Record',
+          'Write the reason for deleting this wastage entry. Stock will be restored automatically.',
+          (reason) => {
+            const cData = state.corners[session.activeCorner];
+            const w = cData.wastage.find(x => x.id === id);
+            if (w && w.status !== 'deleted') {
+              const p = cData.products.find(x => x.id === w.productId || x.name === w.name);
+              if (p) p.stock = +(p.stock + w.qty).toFixed(3);
+              w.status = 'deleted';
+              w.deleteReason = reason;
+              w.deletedAt = new Date().toLocaleString('en-US');
+            }
+            saveState();
+            showToast('Wastage deleted, reason saved & stock restored.');
+            render();
+          }
+        );
       });
     }
 
@@ -1174,6 +1391,8 @@
       cfg.companyName = document.getElementById('set-name').value.trim() || cfg.companyName;
       cfg.phone = document.getElementById('set-phone').value.trim();
       cfg.address = document.getElementById('set-address').value.trim();
+      cfg.tin = (document.getElementById('set-tin')?.value || '').trim();
+      cfg.bin = (document.getElementById('set-bin')?.value || '').trim();
       cfg.footer = document.getElementById('set-footer').value.trim();
       cfg.method = document.getElementById('set-method').value;
       saveState();
@@ -1241,11 +1460,33 @@
     }
     function exportWastageCSV() {
       const c = state.corners[session.activeCorner];
-      downloadCSV(`${session.activeCorner}_wastage.csv`, [['Date', 'Item', 'Qty', 'Unit', 'Loss', 'Reason'], ...c.wastage.map(w => [w.date, w.name, w.qty, w.unit || 'Pcs', w.cost, w.reason])]);
+      downloadCSV(`${session.activeCorner}_wastage.csv`, [
+        ['Date', 'Item', 'Qty', 'Unit', 'Loss', 'Status', 'Wastage Reason', 'Delete Reason'],
+        ...c.wastage.map(w => [w.date, w.name, w.qty, w.unit || 'Pcs', w.cost, w.status || 'active', w.reason, w.deleteReason || ''])
+      ]);
     }
     function exportSalesCSV() {
       const c = state.corners[session.activeCorner];
-      downloadCSV(`${session.activeCorner}_sales.csv`, [['Invoice', 'Date', 'Customer', 'Total'], ...c.sales.map(s => [s.invoiceNo, s.date, s.customer, s.total])]);
+      downloadCSV(
+        `${session.activeCorner}_sales.csv`,
+        [
+          ['Invoice', 'Date', 'Customer', 'Status', 'Subtotal', 'Discount', 'Discount Type', 'Discount Reason', 'VAT %', 'VAT Amt', 'Total', 'Cancel Reason'],
+          ...c.sales.map(s => [
+            s.invoiceNo,
+            s.date,
+            s.customer,
+            s.status || 'completed',
+            s.subtotal ?? s.total,
+            s.discount || 0,
+            s.discountLabel || '',
+            s.discountReason || '',
+            s.vatPct || 0,
+            s.vatAmount || 0,
+            s.total,
+            s.cancelReason || ''
+          ])
+        ]
+      );
     }
     function backupJSON() {
       const a = document.createElement('a');
@@ -1499,7 +1740,14 @@
 
       let tabContent = '';
       if (session.clientTab === 'pos') {
-        const total = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+        const subtotal = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+        const rawDisc = Math.max(0, Number(session.cartDiscount || 0));
+        const discType = session.cartDiscountType === 'pct' ? 'pct' : 'flat';
+        const discount = discType === 'pct' ? +((subtotal * Math.min(100, rawDisc) / 100).toFixed(2)) : Math.min(subtotal, rawDisc);
+        const vatPct = Math.max(0, Number(session.cartVatPct || 0));
+        const taxable = Math.max(0, subtotal - discount);
+        const vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
+        const total = +(taxable + vatAmount).toFixed(2);
         tabContent = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div class="lg:col-span-8">
@@ -1535,8 +1783,37 @@
                     </div>
                   </div>`).join('') : `<p class="text-xs text-slate-400 text-center py-6">Tap a product to add to bill.</p>`}
               </div>
-              <div class="border-t border-slate-200 pt-3 flex justify-between items-center">
-                <span class="text-xs font-semibold text-slate-500">Total Payable</span>
+              <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+                <div>
+                  <div class="flex items-center justify-between mb-0.5">
+                    <label class="text-[10px] font-semibold text-slate-500">Discount</label>
+                    <select onchange="session.cartDiscountType=this.value;render()" class="text-[10px] font-bold bg-slate-100 rounded px-1 py-0.5 border border-slate-300 outline-none">
+                      <option value="flat" ${discType === 'flat' ? 'selected' : ''}>৳</option>
+                      <option value="pct" ${discType === 'pct' ? 'selected' : ''}>%</option>
+                    </select>
+                  </div>
+                  <input type="number" min="0" step="any" value="${session.cartDiscount || ''}" placeholder="0" oninput="session.cartDiscount=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">VAT / Tax (%)</label>
+                  <input type="number" min="0" step="any" value="${session.cartVatPct || ''}" placeholder="0" oninput="session.cartVatPct=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                ${discount > 0 ? `
+                <div class="col-span-2">
+                  <label class="block text-[10px] font-semibold text-emerald-700 mb-0.5">Discount Reason</label>
+                  <input type="text" value="${session.cartDiscountReason || ''}" placeholder="e.g. Campaign Offer / Regular Customer" oninput="session.cartDiscountReason=this.value" class="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50/40 text-xs outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>` : ''}
+              </div>
+              <div class="space-y-1 text-xs pt-1">
+                <div class="flex justify-between text-slate-500"><span>Subtotal</span><span class="font-bold text-slate-800">${money(subtotal)}</span></div>
+                ${discount > 0 ? `<div class="flex justify-between text-emerald-600"><span>Discount (${discType === 'pct' ? rawDisc + '%' : '৳' + rawDisc})</span><span class="font-bold">-${money(discount)}</span></div>` : ''}
+                ${vatPct > 0 ? `<div class="flex justify-between text-slate-500"><span>VAT (${vatPct}%)</span><span class="font-bold text-slate-800">+${money(vatAmount)}</span></div>` : ''}
+              </div>
+              <div class="border-t border-slate-200 pt-2.5 flex justify-between items-center">
+                <div>
+                  <span class="text-xs font-semibold text-slate-600 block">Total Payable</span>
+                  <span class="text-[10px] text-slate-400 font-medium">${vatPct > 0 ? `(Including ${vatPct}% VAT)` : '(Including VAT / Tax)'}</span>
+                </div>
                 <span class="text-lg font-black text-slate-900">${money(total)}</span>
               </div>
               <button onclick="completeSale()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Complete Sale &amp; Receipt</button>
@@ -1565,21 +1842,27 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr><th class="px-4 py-3">Product</th><th class="px-4 py-3">SKU</th><th class="px-4 py-3">Stock</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Details</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                  <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Loss</th><th class="px-4 py-3">Reason / Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${cData.products.length ? cData.products.map(p => `
-                    <tr>
-                      <td class="px-4 py-2.5 font-bold text-slate-800">${p.name}</td>
-                      <td class="px-4 py-2.5 font-mono text-slate-500">${p.sku}</td>
-                      <td class="px-4 py-2.5 font-bold">${p.stock} <span class="text-[10px] font-semibold text-slate-500">${p.unit || 'Pcs'}</span></td>
-                      <td class="px-4 py-2.5 font-bold text-indigo-700">${money(p.price)}</td>
-                      <td class="px-4 py-2.5 text-slate-500">${p.meta || '-'}</td>
-                      <td class="px-4 py-2.5 text-right space-x-1">
-                        <button onclick="startEditProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button>
-                        <button onclick="deleteProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>
+                  ${cData.wastage.length ? cData.wastage.map(w => {
+                    const isDel = w.status === 'deleted';
+                    return `<tr class="${isDel ? 'bg-rose-50/50' : ''}">
+                      <td class="px-4 py-2.5">${w.date}</td>
+                      <td class="px-4 py-2.5 font-bold ${isDel ? 'line-through text-slate-400' : ''}">${w.name}</td>
+                      <td class="px-4 py-2.5">${w.qty} ${w.unit || 'Pcs'}</td>
+                      <td class="px-4 py-2.5 ${isDel ? 'line-through text-slate-400' : 'text-rose-600'} font-bold">${money(w.cost)}</td>
+                      <td class="px-4 py-2.5 text-slate-500">
+                        <div>${w.reason}</div>
+                        ${isDel ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5">Deleted: ${w.deleteReason || ''}</div>` : ''}
                       </td>
-                    </tr>`).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No products added yet.</td></tr>`}
+                      <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                        ${isDel
+                          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Deleted</span>`
+                          : `<button onclick="startEditWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>`}
+                      </td>
+                    </tr>`;
+                  }).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No wastage recorded.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -1591,22 +1874,33 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr><th class="px-4 py-3">Invoice</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Total</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                  <tr><th class="px-4 py-3">Invoice</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Discount / Reason</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Total</th><th class="px-4 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${cData.sales.length ? cData.sales.map(s => `
-                    <tr>
-                      <td class="px-4 py-2.5 font-mono font-bold text-indigo-700">${s.invoiceNo}</td>
+                  ${cData.sales.length ? cData.sales.map(s => {
+                    const isCancelled = s.status === 'cancelled';
+                    return `
+                    <tr class="${isCancelled ? 'bg-rose-50/50' : ''}">
+                      <td class="px-4 py-2.5 font-mono font-bold ${isCancelled ? 'line-through text-rose-500' : 'text-indigo-700'}">${s.invoiceNo}</td>
                       <td class="px-4 py-2.5 text-slate-500">${s.date}</td>
                       <td class="px-4 py-2.5 font-semibold">${s.customer}</td>
-                      <td class="px-4 py-2.5 font-black text-emerald-700">${money(s.total)}</td>
+                      <td class="px-4 py-2.5 text-[11px]">
+                        ${(s.discount || 0) > 0 ? `<div class="font-bold text-emerald-700">-${money(s.discount)} ${s.discountLabel ? `(${s.discountLabel})` : ''}</div>` : '<span class="text-slate-400">-</span>'}
+                        ${s.discountReason ? `<div class="text-[10px] text-slate-500">${s.discountReason}</div>` : ''}
+                      </td>
+                      <td class="px-4 py-2.5">
+                        ${isCancelled
+                          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Cancelled</span><div class="text-[10px] text-rose-600 mt-0.5">${s.cancelReason || ''}</div>`
+                          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Completed</span>`}
+                      </td>
+                      <td class="px-4 py-2.5 font-black ${isCancelled ? 'line-through text-slate-400' : 'text-emerald-700'}">${money(s.total)}</td>
                       <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
                         <button onclick="openClientInvoiceBySaleId('${s.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold">Invoice</button>
                         <button onclick='openReceiptModal(${JSON.stringify(s).replace(/'/g, "&#39;")})' class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Print</button>
-                        <button onclick="startEditSale('${s.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button>
-                        <button onclick="deleteSale('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>
+                        ${!isCancelled ? `<button onclick="startEditSale('${s.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteSale('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Cancel</button>` : ''}
                       </td>
-                    </tr>`).join('') : `<tr><td colspan="5" class="text-center py-6 text-slate-400">No sales recorded yet.</td></tr>`}
+                    </tr>`;
+                  }).join('') : `<tr><td colspan="7" class="text-center py-6 text-slate-400">No sales recorded yet.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -1663,6 +1957,8 @@
                     <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Shop Name</label><input id="set-name" value="${cfg.companyName}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
                     <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Phone</label><input id="set-phone" value="${cfg.phone}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
                     <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Address</label><input id="set-address" value="${cfg.address}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
+                    <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">TIN Number <span class="text-slate-400 font-normal">(Optional)</span></label><input id="set-tin" value="${cfg.tin || ''}" placeholder="e.g. 123456789012" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" /></div>
+                    <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">BIN / VAT Reg. No. <span class="text-slate-400 font-normal">(Optional)</span></label><input id="set-bin" value="${cfg.bin || ''}" placeholder="e.g. 001234567-0101" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" /></div>
                     <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Receipt Footer Message</label><input id="set-footer" value="${cfg.footer}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
                     <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Stock Method</label><select id="set-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"><option value="FIFO" ${cfg.method === 'FIFO' ? 'selected' : ''}>FIFO (First In, First Out)</option><option value="LIFO" ${cfg.method === 'LIFO' ? 'selected' : ''}>LIFO (Last In, First Out)</option></select></div>
                   </div>
