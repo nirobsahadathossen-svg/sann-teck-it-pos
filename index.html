@@ -29,6 +29,46 @@
       }
       .no-print { display: none !important; }
     }
+    /* === 3D IT Animation Theme === */
+    @keyframes float3D {
+      0%, 100% { transform: translateY(0px) rotateX(0deg) rotateY(0deg); }
+      50% { transform: translateY(-10px) rotateX(6deg) rotateY(-6deg); }
+    }
+    @keyframes glowPulse {
+      0%, 100% { filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.45)); }
+      50% { filter: drop-shadow(0 0 24px rgba(34, 211, 238, 0.85)); }
+    }
+    @keyframes gridScroll {
+      0% { background-position: 0 0; }
+      100% { background-position: 40px 40px; }
+    }
+    .it-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+      background-size: 40px 40px;
+      animation: gridScroll 12s linear infinite;
+    }
+    .float-3d {
+      animation: float3D 4.5s ease-in-out infinite;
+      transform-style: preserve-3d;
+    }
+    .logo-glow {
+      animation: glowPulse 3s ease-in-out infinite, float3D 5s ease-in-out infinite;
+    }
+    .glass-card-dark {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 20px 50px -15px rgba(2, 132, 199, 0.35);
+    }
+    .card-3d-hover {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+    }
+    .card-3d-hover:hover {
+      transform: translateY(-5px) scale(1.015);
+      box-shadow: 0 18px 36px -12px rgba(2, 132, 199, 0.25);
+    }
   </style>
 </head>
 <body class="min-h-screen">
@@ -213,11 +253,39 @@
     </div>
   </div>
 
+  <!-- Admin Dashboard Drill-Down Modal -->
+  <div id="dash-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-gradient-to-r from-slate-900 to-sky-950 text-white flex items-center justify-between">
+        <div>
+          <h3 id="dm-title" class="text-base font-extrabold">Dashboard Details</h3>
+          <p id="dm-subtitle" class="text-[11px] text-sky-300 mt-0.5"></p>
+        </div>
+        <button onclick="closeDashModal()" class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white text-sm font-bold flex items-center justify-center">✕</button>
+      </div>
+      <div id="dm-body" class="p-5 overflow-y-auto space-y-3 text-xs"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="closeDashModal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // SANN TECK IT — MULTI-TENANT SAAS POS & INVENTORY (CLOUD SYNC ENABLED)
     // =========================================================================
     const STORAGE_KEY = 'sann_teck_it_pos_v3';
+    const DEVICE_KEY = 'sann_teck_it_device_id';
+
+    function getDeviceId() {
+      let id = localStorage.getItem(DEVICE_KEY);
+      if (!id) {
+        id = 'DEV-' + Math.random().toString(36).substring(2, 8).toUpperCase() + '-' + Date.now().toString(36).toUpperCase().slice(-4);
+        localStorage.setItem(DEVICE_KEY, id);
+      }
+      return id;
+    }
+    const CURRENT_DEVICE_ID = getDeviceId();
 
     // Clean, transparent SVG brand mark for SANN TECK IT
     function sannLogoSVG(cls = 'w-10 h-10') {
@@ -429,6 +497,17 @@
       const client = state.clients.find(c => c.code.toUpperCase() === code);
       if (!client) return showToast('Access Code not found!', 'error');
       if (client.status !== 'active') return showToast('Account is locked. Contact SANN TECK IT.', 'error');
+
+      // First-Time Device Activation & Privacy Lock
+      if (!client.deviceId) {
+        client.deviceId = CURRENT_DEVICE_ID;
+        client.activatedAt = new Date().toISOString();
+        saveState();
+        showToast('Access Code activated & locked to this device for privacy!');
+      } else if (client.deviceId !== CURRENT_DEVICE_ID) {
+        return showToast('This Access Code is already activated on another device for privacy.', 'error');
+      }
+
       session.role = 'client';
       session.activeCorner = client.corner;
       session.clientCode = client.code;
@@ -534,15 +613,121 @@
       render();
     }
 
-    function openClientHistoryModal(id) {
-      session.historyClientId = id;
-      const c = state.clients.find(x => x.id === id);
-      if (!c) return;
-      document.getElementById('hm-title').textContent = `${c.shopName} — Payments`;
-      document.getElementById('hm-date').value = new Date().toISOString().slice(0, 10);
-      document.getElementById('hm-amount').value = c.fee || 1500;
-      renderHistoryList(c);
-      document.getElementById('history-modal').classList.remove('hidden');
+    // ---- ADMIN DASHBOARD DRILL-DOWN POPUPS ----
+    function closeDashModal() {
+      document.getElementById('dash-modal').classList.add('hidden');
+    }
+
+    function openDashModal(type) {
+      const titleEl = document.getElementById('dm-title');
+      const subEl = document.getElementById('dm-subtitle');
+      const bodyEl = document.getElementById('dm-body');
+
+      const renderClientRows = (list) => {
+        if (!list.length) {
+          return `<div class="text-center py-8 text-slate-400 font-semibold">No clients found in this category.</div>`;
+        }
+        return `
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2.5">Shop / Owner</th>
+                  <th class="px-3 py-2.5">Corner</th>
+                  <th class="px-3 py-2.5">Tier / Fee</th>
+                  <th class="px-3 py-2.5">Status</th>
+                  <th class="px-3 py-2.5 text-right">Quick Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${list.map(c => `
+                  <tr>
+                    <td class="px-3 py-2.5">
+                      <div class="font-bold text-slate-900">${c.shopName}</div>
+                      <div class="text-[10px] text-slate-500">${c.owner} • ${c.phone}</div>
+                    </td>
+                    <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${CORNERS[c.corner]?.badge || 'bg-slate-100'}">${CORNERS[c.corner]?.name || c.corner}</span></td>
+                    <td class="px-3 py-2.5"><div class="font-semibold">${c.tier}</div><div class="text-[10px] text-slate-500">${money(c.fee)}/mo</div></td>
+                    <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${c.status}</span></td>
+                    <td class="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
+                      <button onclick="closeDashModal();openAdminInvoice('${c.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold hover:bg-sky-100">Invoice</button>
+                      <button onclick="closeDashModal();openClientHistoryModal('${c.id}')" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100">Payments</button>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      };
+
+      if (type === 'total') {
+        titleEl.textContent = 'Total Clients';
+        subEl.textContent = `Showing all ${state.clients.length} registered client(s)`;
+        bodyEl.innerHTML = renderClientRows(state.clients);
+      } else if (type === 'active') {
+        const active = state.clients.filter(c => c.status === 'active');
+        titleEl.textContent = 'Active Subscriptions';
+        subEl.textContent = `${active.length} active client(s) currently subscribed`;
+        bodyEl.innerHTML = renderClientRows(active);
+      } else if (type === 'revenue') {
+        const active = state.clients.filter(c => c.status === 'active');
+        const mrr = active.reduce((s, c) => s + (c.fee || 0), 0);
+        const totalSetup = state.clients.reduce((s, c) => s + (c.setupFee || 0), 0);
+        const totalPos = state.clients.reduce((s, c) => s + (c.posFee || 0), 0);
+        const collected = state.clients.reduce((s, c) => s + (c.payments || []).reduce((ps, p) => ps + (p.amount || 0), 0), 0);
+
+        titleEl.textContent = 'Monthly Revenue Structure';
+        subEl.textContent = 'Breakdown by Corner, Membership Tier & Total Collections';
+
+        const byCorner = Object.values(CORNERS).map(corner => {
+          const list = active.filter(c => c.corner === corner.id);
+          const sum = list.reduce((s, c) => s + (c.fee || 0), 0);
+          const pct = mrr > 0 ? Math.round((sum / mrr) * 100) : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-bold text-slate-800">${corner.name} <span class="text-[10px] font-medium text-slate-400">(${list.length} active)</span></span>
+                <span class="font-black text-indigo-700">${money(sum)} <span class="text-[10px] text-slate-400">(${pct}%)</span></span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-gradient-to-r ${corner.color} rounded-full" style="width: ${pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+
+        const tiers = ['Silver', 'Premium', 'Platinum'].map(t => {
+          const list = active.filter(c => (c.tier || 'Premium') === t);
+          const sum = list.reduce((s, c) => s + (c.fee || 0), 0);
+          return `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-[11px] font-bold text-slate-500">${t} Member</div>
+            <div class="text-sm font-black text-slate-900 mt-0.5">${money(sum)}<span class="text-[10px] font-normal text-slate-400">/mo</span></div>
+            <div class="text-[10px] text-slate-500">${list.length} client(s)</div>
+          </div>`;
+        }).join('');
+
+        bodyEl.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><div class="text-[10px] font-semibold text-indigo-700">Est. Monthly (MRR)</div><div class="text-base font-black text-indigo-900 mt-0.5">${money(mrr)}</div></div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[10px] font-semibold text-emerald-700">Total Collected</div><div class="text-base font-black text-emerald-900 mt-0.5">${money(collected)}</div></div>
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200"><div class="text-[10px] font-semibold text-sky-700">Setup Fees</div><div class="text-base font-black text-sky-900 mt-0.5">${money(totalSetup)}</div></div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="text-[10px] font-semibold text-amber-700">POS Hardware</div><div class="text-base font-black text-amber-900 mt-0.5">${money(totalPos)}</div></div>
+          </div>
+          <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
+            <div class="text-xs font-extrabold text-slate-900">Revenue by Business Corner</div>
+            ${byCorner}
+          </div>
+          <div class="space-y-2">
+            <div class="text-xs font-extrabold text-slate-900">Revenue by Membership Tier</div>
+            <div class="grid grid-cols-3 gap-2.5">${tiers}</div>
+          </div>`;
+      } else if (CORNERS[type]) {
+        const corner = CORNERS[type];
+        const list = state.clients.filter(c => c.corner === type);
+        titleEl.textContent = `${corner.name} Clients (${corner.bn})`;
+        subEl.textContent = `Showing ${list.length} client(s) in ${corner.name}`;
+        bodyEl.innerHTML = renderClientRows(list);
+      }
+
+      document.getElementById('dash-modal').classList.remove('hidden');
     }
     function closeHistoryModal() { document.getElementById('history-modal').classList.add('hidden'); }
     function renderHistoryList(c) {
@@ -1017,6 +1202,18 @@
       render();
     }
 
+    function releaseClientDevice() {
+      requestOwnerPwd(() => {
+        const client = state.clients.find(c => c.code.toUpperCase() === (session.clientCode || '').toUpperCase());
+        if (!client) return showToast('Client account not found.', 'error');
+        client.deviceId = null;
+        client.activatedAt = null;
+        saveState();
+        showToast('Device lock released! You can now log in on a new device.');
+        logout();
+      });
+    }
+
     function uploadShopLogo(e) {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1062,6 +1259,7 @@
       const root = document.getElementById('app');
       if (!session.role) {
         root.innerHTML = renderLogin();
+        initItBgCanvas();
       } else if (session.role === 'admin') {
         root.innerHTML = renderAdmin();
       } else {
@@ -1069,34 +1267,105 @@
       }
     }
 
+    // Animated 3D-style connected IT node network background for Login screen
+    function initItBgCanvas() {
+      const canvas = document.getElementById('it-bg-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let w = canvas.width = window.innerWidth;
+      let h = canvas.height = window.innerHeight;
+      const nodes = Array.from({ length: 46 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: (Math.random() - 0.5) * 0.6,
+        r: Math.random() * 2 + 1.2
+      }));
+      function draw() {
+        if (!document.getElementById('it-bg-canvas')) return;
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          a.x += a.vx; a.y += a.vy;
+          if (a.x < 0 || a.x > w) a.vx *= -1;
+          if (a.y < 0 || a.y > h) a.vy *= -1;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+          ctx.fill();
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dist < 130) {
+              ctx.strokeStyle = `rgba(34, 211, 238, ${0.22 * (1 - dist / 130)})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+        }
+        requestAnimationFrame(draw);
+      }
+      draw();
+    }
+
     function renderLogin() {
       return `
-        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950">
-          <div class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-            <div class="text-white space-y-4 text-center md:text-left p-4">
-              <div class="flex justify-center md:justify-start">${sannLogoSVG('w-16 h-16')}</div>
-              <span class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-200 text-xs font-semibold">
+        <div class="min-h-screen relative overflow-hidden flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950">
+          <!-- Animated IT Grid & Live Particle Network -->
+          <div class="absolute inset-0 it-grid-bg pointer-events-none"></div>
+          <canvas id="it-bg-canvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-80"></canvas>
+          <div class="absolute -top-32 -left-32 w-96 h-96 bg-sky-500/20 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+          <div class="relative z-10 w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+            <div class="text-white space-y-5 text-center md:text-left p-4">
+              <div class="flex flex-col items-center md:items-start">
+                <div class="logo-glow p-4 rounded-2xl bg-slate-900/75 border border-sky-400/35 inline-flex flex-col items-center shadow-2xl">
+                  ${sannLogoSVG('w-20 h-20')}
+                  <div class="mt-2 text-lg font-black tracking-tight leading-none">
+                    <span class="text-white">SANN</span> <span class="text-sky-400">TECK IT</span>
+                  </div>
+                  <div class="mt-1 text-[9px] font-semibold tracking-[0.28em] text-slate-300 uppercase">
+                    TECH SOLUTIONS
+                  </div>
+                </div>
+              </div>
+              <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-200 text-xs font-semibold">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                 Multi-Tenant SaaS POS &amp; Inventory Platform
               </span>
-              <h1 class="text-3xl sm:text-4xl font-black tracking-tight">SANN <span class="text-sky-400">TECK IT</span></h1>
+              <h1 class="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
+                SANN <span class="bg-gradient-to-r from-sky-400 to-cyan-300 bg-clip-text text-transparent">TECK IT</span>
+              </h1>
               <p class="text-sm text-slate-300 leading-relaxed">
                 Unified cloud-ready POS, Inventory, Wastage, and A4 Branded Invoicing for <b>Restaurant, Grocery, Computer, Cosmetics &amp; Showroom</b>.
               </p>
+              <!-- Floating Animated Corner Badges -->
+              <div class="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
+                ${Object.values(CORNERS).map((c, idx) => `
+                  <div class="float-3d px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-sky-400/25 flex items-center gap-1.5 text-[11px] font-semibold text-sky-100 shadow-lg" style="animation-delay: ${idx * 0.4}s">
+                    ${iconSVG(c.icon, 'w-3.5 h-3.5 text-sky-400')}
+                    <span>${c.name}</span>
+                  </div>`).join('')}
+              </div>
             </div>
             <div class="space-y-4">
-              <form onsubmit="loginClient(event)" class="bg-white rounded-2xl p-6 shadow-2xl space-y-3">
+              <form onsubmit="loginClient(event)" class="bg-white/95 backdrop-blur-xl rounded-2xl p-6 shadow-2xl border border-white/40 space-y-3 card-3d-hover">
                 <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('pos', 'w-4 h-4 text-indigo-600')} Client Corner Login</h2>
                 <input id="login-client-code" required placeholder="Enter Access Code" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 outline-none" />
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition">Enter Shop Workspace</button>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition">Enter Shop Workspace</button>
               </form>
-              <form onsubmit="loginAdmin(event)" class="bg-slate-900/90 border border-slate-700 rounded-2xl p-5 shadow-xl space-y-3 text-white">
+              <form onsubmit="loginAdmin(event)" class="glass-card-dark rounded-2xl p-5 space-y-3 text-white card-3d-hover">
                 <h2 class="text-sm font-bold flex items-center gap-2 text-sky-300">${iconSVG('lock', 'w-4 h-4')} Super Admin Login</h2>
                 <div class="flex gap-2">
                   <div class="relative flex-1">
-                    <input id="login-admin-pin" type="password" required placeholder="Admin PIN (default: admin123)" class="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white outline-none focus:ring-2 focus:ring-sky-500" />
+                    <input id="login-admin-pin" type="password" required placeholder="Admin PIN" class="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-900/90 border border-slate-600 text-xs text-white outline-none focus:ring-2 focus:ring-sky-500" />
                     <button type="button" onclick="togglePwd('login-admin-pin', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" title="Show/Hide PIN">${iconSVG('eye', 'w-4 h-4')}</button>
                   </div>
-                  <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">Login</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-400 to-cyan-400 hover:from-sky-300 hover:to-cyan-300 text-slate-950 text-xs font-black shadow-lg shadow-sky-500/25">Login</button>
                 </div>
               </form>
             </div>
@@ -1113,18 +1382,36 @@
       if (session.adminTab === 'dashboard') {
         body = `
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Total Clients</div><div class="text-2xl font-black text-slate-900 mt-1">${totalClients}</div></div>
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Active Subscriptions</div><div class="text-2xl font-black text-emerald-600 mt-1">${activeClients}</div></div>
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Est. Monthly Revenue</div><div class="text-2xl font-black text-indigo-600 mt-1">${money(monthlyMRR)}</div></div>
+            <button type="button" onclick="openDashModal('total')" class="text-left bg-gradient-to-br from-slate-900 to-slate-800 text-white p-5 rounded-2xl border border-sky-500/20 shadow-lg card-3d-hover cursor-pointer w-full">
+              <div class="text-xs font-semibold text-sky-300 flex items-center justify-between">
+                <span class="flex items-center gap-1.5">${iconSVG('users', 'w-4 h-4')} Total Clients</span>
+                <span class="text-[10px] text-sky-400 font-bold">View →</span>
+              </div>
+              <div class="text-3xl font-black mt-2">${totalClients}</div>
+            </button>
+            <button type="button" onclick="openDashModal('active')" class="text-left bg-gradient-to-br from-emerald-950 to-slate-900 text-white p-5 rounded-2xl border border-emerald-400/25 shadow-lg card-3d-hover cursor-pointer w-full">
+              <div class="text-xs font-semibold text-emerald-300 flex items-center justify-between">
+                <span class="flex items-center gap-1.5">${iconSVG('dashboard', 'w-4 h-4')} Active Subscriptions</span>
+                <span class="text-[10px] text-emerald-400 font-bold">View →</span>
+              </div>
+              <div class="text-3xl font-black text-emerald-400 mt-2">${activeClients}</div>
+            </button>
+            <button type="button" onclick="openDashModal('revenue')" class="text-left bg-gradient-to-br from-indigo-950 to-slate-900 text-white p-5 rounded-2xl border border-indigo-400/25 shadow-lg card-3d-hover cursor-pointer w-full">
+              <div class="text-xs font-semibold text-indigo-300 flex items-center justify-between">
+                <span class="flex items-center gap-1.5">${iconSVG('pos', 'w-4 h-4')} Est. Monthly Revenue</span>
+                <span class="text-[10px] text-sky-300 font-bold">Details →</span>
+              </div>
+              <div class="text-3xl font-black text-sky-400 mt-2">${money(monthlyMRR)}</div>
+            </button>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4">
-            ${Object.values(CORNERS).map(c => {
+            ${Object.values(CORNERS).map((c, idx) => {
               const cnt = state.clients.filter(x => x.corner === c.id).length;
-              return `<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${c.color} text-white flex items-center justify-center">${iconSVG(c.icon, 'w-5 h-5')}</div>
+              return `<button type="button" onclick="openDashModal('${c.id}')" class="text-left bg-white p-4 rounded-2xl border border-slate-200 hover:border-sky-400 shadow-sm card-3d-hover flex flex-col gap-2 cursor-pointer w-full">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br ${c.color} text-white flex items-center justify-center shadow-md float-3d" style="animation-delay: ${idx * 0.35}s">${iconSVG(c.icon, 'w-5 h-5')}</div>
                 <div class="text-xs font-bold text-slate-800">${c.name}</div>
-                <div class="text-[11px] text-slate-500">${cnt} Client(s)</div>
-              </div>`;
+                <div class="text-[11px] text-slate-500 font-semibold">${cnt} Client(s)</div>
+              </button>`;
             }).join('')}
           </div>`;
       } else if (session.adminTab === 'clients') {
@@ -1136,7 +1423,7 @@
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
             <table class="w-full text-xs text-left">
               <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                <tr><th class="px-4 py-3">Shop / Owner</th><th class="px-4 py-3">Corner</th><th class="px-4 py-3">Code</th><th class="px-4 py-3">Tier / Fee</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                <tr><th class="px-4 py-3">Shop / Owner</th><th class="px-4 py-3">Corner</th><th class="px-4 py-3">Code</th><th class="px-4 py-3">Tier / Fee</th><th class="px-4 py-3">Device</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${state.clients.map(c => `
@@ -1145,6 +1432,7 @@
                     <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${CORNERS[c.corner]?.badge || 'bg-slate-100'}">${CORNERS[c.corner]?.name || c.corner}</span></td>
                     <td class="px-4 py-3 font-mono font-bold text-indigo-700">${c.code}</td>
                     <td class="px-4 py-3"><div class="font-semibold">${c.tier}</div><div class="text-[11px] text-slate-500">${money(c.fee)}/mo</div></td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.deviceId ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}">${c.deviceId ? 'Activated' : 'Pending'}</span></td>
                     <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${c.status}</span></td>
                     <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                       <button onclick="openAdminInvoice('${c.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold hover:bg-sky-100">Invoice</button>
@@ -1185,12 +1473,12 @@
       }
 
       return `
-        <header class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+        <header class="bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 border-b border-sky-500/20 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print shadow-xl">
           <div class="flex items-center gap-3">
-            ${sannLogoSVG('w-9 h-9 bg-white/95 rounded-xl p-1')}
+            <div class="logo-glow">${sannLogoSVG('w-9 h-9 bg-white/95 rounded-xl p-1')}</div>
             <div>
               <div class="font-black text-sm tracking-tight">SANN TECK IT <span class="text-sky-400 font-semibold text-xs ml-1">Super Admin</span></div>
-              <div class="text-[11px] text-slate-400">Client Access &amp; Subscription Control — Privacy Protected</div>
+              <div class="text-[11px] text-slate-400 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Client Access &amp; Subscription Control — Privacy Protected</div>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -1393,7 +1681,7 @@
                   <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">${iconSVG('lock', 'w-5 h-5')}</div>
                   <div>
                     <div class="text-sm font-extrabold text-slate-900">Privacy &amp; Password</div>
-                    <div class="text-[11px] text-slate-500">Manage owner password for internal edits &amp; deletions</div>
+                    <div class="text-[11px] text-slate-500">Manage owner password &amp; device activation transfer</div>
                   </div>
                 </div>
                 <span class="text-xs font-bold text-slate-400">${openFolder === 'privacy' ? '▲' : '▼'}</span>
@@ -1424,6 +1712,16 @@
                   </div>
                   <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Update Owner Password</button>
                 </form>
+                <div class="px-5 pb-5 pt-3 border-t border-slate-100 space-y-2.5">
+                  <div>
+                    <div class="text-xs font-extrabold text-slate-900">Device Activation &amp; Transfer</div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Release this device lock (owner password required) so you can activate your Access Code on a new phone or PC.</p>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px]">
+                    <span class="font-mono text-slate-600">Device ID: <b class="text-slate-900">${CURRENT_DEVICE_ID}</b></span>
+                    <button type="button" onclick="releaseClientDevice()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Release / Transfer Device</button>
+                  </div>
+                </div>
               ` : ''}
             </div>
 
