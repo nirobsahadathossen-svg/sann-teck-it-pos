@@ -1,0 +1,1599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SANN TECK IT — Multi-Tenant SaaS POS &amp; Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    svg { max-width: 100%; height: auto; }
+    .modal-backdrop {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: fixed;
+        left: 0; top: 0; width: 100%;
+        background: #fff !important;
+        padding: 16px;
+        z-index: 9999;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl transition-all no-print"></div>
+
+  <!-- App Root -->
+  <div id="app" class="min-h-screen"></div>
+
+  <!-- Client Add / Edit Modal -->
+  <div id="client-modal" class="fixed inset-0 z-40 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 id="cm-title" class="text-base font-extrabold text-slate-900">Add New Client</h3>
+        <button onclick="closeClientModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form onsubmit="saveClient(event)" class="space-y-3">
+        <input type="hidden" id="cm-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Shop / Business Name *</label>
+            <input id="cm-shop" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="e.g. Royal Dine" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Owner Name *</label>
+            <input id="cm-owner" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Owner full name" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
+            <input id="cm-phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="017XX-XXXXXX" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Business Corner *</label>
+            <select id="cm-corner" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="restaurant">Restaurant</option>
+              <option value="grocery">Grocery Shop</option>
+              <option value="computer">Computer Shop</option>
+              <option value="cosmetics">Cosmetics Shop</option>
+              <option value="showroom">Showroom (Fashion / Gents / General)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Access Code (Login) *</label>
+            <input id="cm-code" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="REST102" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Membership Tier *</label>
+            <select id="cm-tier" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
+              <option value="Silver">Silver Member</option>
+              <option value="Premium" selected>Premium Member</option>
+              <option value="Platinum">Platinum Member</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Monthly Fee (৳)</label>
+            <input id="cm-fee" type="number" min="0" value="1500" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Setup Fee (৳)</label>
+            <input id="cm-setup" type="number" min="0" value="5000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">POS Hardware Fee (৳) — optional</label>
+            <input id="cm-pos" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" onclick="closeClientModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Save Client</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Client Payment History Modal (MM/DD/YYYY Calendar Date Picker) -->
+  <div id="history-modal" class="fixed inset-0 z-40 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div>
+          <h3 id="hm-title" class="text-base font-extrabold text-slate-900">Payment History</h3>
+          <p class="text-[11px] text-slate-500">Calendar Format: Month → Year (MM-YYYY)</p>
+        </div>
+        <button onclick="closeHistoryModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form onsubmit="recordClientPayment(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Select Date (Month / Day / Year)</label>
+          <input id="hm-date" type="date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Amount (৳)</label>
+          <input id="hm-amount" type="number" min="1" required placeholder="1500" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+        </div>
+        <button type="submit" class="sm:col-span-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Record Payment</button>
+      </form>
+      <div id="hm-list" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- A4 Branded Invoice Pad Modal -->
+  <div id="invoice-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 bg-slate-900 text-white no-print">
+        <span class="text-sm font-bold">A4 Branded Invoice Preview</span>
+        <div class="flex items-center gap-2">
+          <button onclick="downloadInvoiceWord()" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold flex items-center gap-1.5">
+            <span id="inv-btn-word-icon"></span> Word (.doc)
+          </button>
+          <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold flex items-center gap-1.5">
+            <span id="inv-btn-print-icon"></span> Print / PDF
+          </button>
+          <button onclick="closeInvoiceModal()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-bold">Close</button>
+        </div>
+      </div>
+      <div id="print-area" class="p-6 sm:p-8 overflow-y-auto bg-white relative"></div>
+    </div>
+  </div>
+
+  <!-- Thermal POS Receipt Modal -->
+  <div id="receipt-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xs overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between no-print">
+        <span class="text-xs font-bold">POS Thermal Receipt</span>
+        <button onclick="closeReceiptModal()" class="text-xs font-bold text-slate-300 hover:text-white">Close</button>
+      </div>
+      <div id="receipt-body" class="p-5 font-mono text-[11px] text-slate-800 space-y-2"></div>
+      <div class="px-4 pb-4 flex gap-2 no-print">
+        <button onclick="window.print()" class="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Print POS</button>
+        <button onclick="closeReceiptModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner Password Prompt Modal -->
+  <div id="pwd-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xs p-5 space-y-3">
+      <h3 class="text-sm font-extrabold text-slate-900">Owner Verification Required</h3>
+      <p class="text-xs text-slate-500">Enter the shop owner password to proceed.</p>
+      <div class="relative">
+        <input id="pwd-input" type="password" placeholder="Owner Password" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button type="button" onclick="togglePwd('pwd-input', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide Password">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closePwdModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Cancel</button>
+        <button onclick="confirmPwdModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">Verify</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Sale Modal -->
+  <div id="edit-sale-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Edit Sale / Invoice</h3>
+          <p id="es-inv-no" class="text-[11px] font-mono text-indigo-600 font-bold"></p>
+        </div>
+        <button onclick="closeEditSaleModal()" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form onsubmit="saveEditedSale(event)" class="space-y-3">
+        <input type="hidden" id="es-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name</label>
+          <input id="es-customer" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="space-y-2">
+          <label class="block text-xs font-semibold text-slate-600">Items &amp; Quantities</label>
+          <div id="es-items" class="space-y-2"></div>
+        </div>
+        <div class="flex items-center justify-between pt-3 border-t border-slate-200">
+          <span class="text-xs font-semibold text-slate-500">Updated Total</span>
+          <span id="es-total" class="text-base font-black text-emerald-700">৳0</span>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeEditSaleModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // SANN TECK IT — MULTI-TENANT SAAS POS & INVENTORY (CLOUD SYNC ENABLED)
+    // =========================================================================
+    const STORAGE_KEY = 'sann_teck_it_pos_v3';
+
+    // Clean, transparent SVG brand mark for SANN TECK IT
+    function sannLogoSVG(cls = 'w-10 h-10') {
+      return `
+        <svg class="${cls}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sannGrad" x1="10" y1="10" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0f172a"/>
+              <stop offset="50%" stop-color="#0284c7"/>
+              <stop offset="100%" stop-color="#22d3ee"/>
+            </linearGradient>
+          </defs>
+          <path d="M36 28C10 28 10 56 44 62C74 68 70 92 34 92" stroke="url(#sannGrad)" stroke-width="11" stroke-linecap="round"/>
+          <path d="M56 44L94 24V92L56 58" stroke="url(#sannGrad)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="24" cy="46" r="5" fill="#fff" stroke="#0284c7" stroke-width="3"/>
+          <circle cx="62" cy="60" r="5" fill="#fff" stroke="#22d3ee" stroke-width="3"/>
+          <circle cx="94" cy="24" r="5" fill="#fff" stroke="#06b6d4" stroke-width="3"/>
+          <circle cx="30" cy="92" r="5" fill="#fff" stroke="#0284c7" stroke-width="3"/>
+        </svg>`;
+    }
+
+    // Crisp corporate SVG icons (no emojis)
+    function iconSVG(name, cls = 'w-4 h-4') {
+      const icons = {
+        restaurant: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2v0a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>`,
+        grocery: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>`,
+        computer: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>`,
+        cosmetics: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l2.2 4.6L19 9.8l-4.8 2.2L12 17l-2.2-5L5 9.8l4.8-2.2L12 3z"/></svg>`,
+        showroom: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.47a1 1 0 00.99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.47a2 2 0 00-1.34-2.23z"/></svg>`,
+        plus: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
+        trash: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>`,
+        edit: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+        print: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>`,
+        doc: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>`,
+        logout: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>`,
+        lock: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>`,
+        download: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>`,
+        history: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12a9 9 0 109-9 9.75 9.75 0 00-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>`,
+        settings: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`,
+        users: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>`,
+        dashboard: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>`,
+        pos: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h12M6 12h4M14 12h4M6 16h12"/></svg>`,
+        box: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>`,
+        alert: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>`,
+        eye: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+        eyeOff: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
+      };
+      return icons[name] || '';
+    }
+
+    function togglePwd(inputId, btn) {
+      const inp = document.getElementById(inputId);
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      if (btn) btn.innerHTML = iconSVG(show ? 'eyeOff' : 'eye', 'w-4 h-4');
+    }
+
+    const CORNERS = {
+      restaurant: {
+        id: 'restaurant', name: 'Restaurant', bn: 'রেস্টুরেন্ট', icon: 'restaurant',
+        color: 'from-orange-500 to-red-600', badge: 'bg-orange-100 text-orange-800',
+        metaLabel: 'Category / Portion / Spicy', customerPlaceholder: 'Table No / Customer Name',
+        defaultMethod: 'FIFO', defaultCompany: 'SANN Bistro & Kitchen',
+        defaultPhone: '01700-112233', defaultAddress: 'Main Road, Sonagazi, Feni'
+      },
+      grocery: {
+        id: 'grocery', name: 'Grocery Shop', bn: 'মুদি দোকান', icon: 'grocery',
+        color: 'from-emerald-500 to-teal-600', badge: 'bg-emerald-100 text-emerald-800',
+        metaLabel: 'Batch / Expiry Date', customerPlaceholder: 'Customer Name / Phone',
+        defaultMethod: 'FIFO', defaultCompany: 'SANN Fresh Mart',
+        defaultPhone: '01800-223344', defaultAddress: 'Bazar Road, Sonagazi'
+      },
+      computer: {
+        id: 'computer', name: 'Computer Shop', bn: 'কম্পিউটার শপ', icon: 'computer',
+        color: 'from-sky-500 to-blue-700', badge: 'bg-sky-100 text-sky-800',
+        metaLabel: 'Brand / Serial / Warranty', customerPlaceholder: 'Company / Customer Name',
+        defaultMethod: 'LIFO', defaultCompany: 'SANN Tech Computers',
+        defaultPhone: '01900-334455', defaultAddress: 'IT Plaza, Sonagazi'
+      },
+      cosmetics: {
+        id: 'cosmetics', name: 'Cosmetics Shop', bn: 'কসমেটিক্স', icon: 'cosmetics',
+        color: 'from-pink-500 to-rose-600', badge: 'bg-pink-100 text-pink-800',
+        metaLabel: 'Brand / Shade / Expiry', customerPlaceholder: 'Customer Name / Phone',
+        defaultMethod: 'FIFO', defaultCompany: 'SANN Glamour Cosmetics',
+        defaultPhone: '01600-445566', defaultAddress: 'College Road, Sonagazi'
+      },
+      showroom: {
+        id: 'showroom', name: 'Showroom', bn: 'শোরুম (জেন্টস/ফ্যাশন)', icon: 'showroom',
+        color: 'from-violet-500 to-purple-600', badge: 'bg-violet-100 text-violet-800',
+        metaLabel: 'Size / Color / Brand / Code', customerPlaceholder: 'Customer Name / Phone',
+        defaultMethod: 'FIFO', defaultCompany: 'SANN Fashion Showroom',
+        defaultPhone: '01500-556677', defaultAddress: 'City Center, Sonagazi, Feni'
+      }
+    };
+
+    const UNIT_OPTIONS = [
+      'Pcs', 'Kg', 'Gram', 'Liter', 'ml', 'Box', 'Pack', 'Dozen',
+      'Set', 'Pair', 'Meter', 'Feet', 'Bottle', 'Bag', 'Carton',
+      'Strip', 'Plate', 'Cup', 'Portion', 'Bundle'
+    ];
+
+    function money(n) { return '৳' + Number(n || 0).toLocaleString('en-BD'); }
+    function formatMonthYear(dateStr) {
+      if (!dateStr) return '';
+      const d = new Date(dateStr + 'T00:00:00');
+      if (isNaN(d)) return dateStr;
+      return `${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+    }
+
+    function defaultState() {
+      const today = new Date().toISOString().slice(0, 10);
+      return {
+        adminPin: 'admin123',
+        clients: [
+          { id: 'c1', shopName: 'Spice Garden', owner: 'Kamrul Hasan', phone: '01711-000111', corner: 'restaurant', code: 'REST101', tier: 'Premium', fee: 1500, setupFee: 5000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 6500 }] },
+          { id: 'c2', shopName: 'Daily Needs Mart', owner: 'Rafiq Islam', phone: '01811-000222', corner: 'grocery', code: 'GROC101', tier: 'Silver', fee: 1200, setupFee: 4000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 5200 }] },
+          { id: 'c3', shopName: 'Tech Valley PC', owner: 'Tanvir Ahmed', phone: '01911-000333', corner: 'computer', code: 'COMP101', tier: 'Platinum', fee: 2000, setupFee: 8000, posFee: 12000, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 22000 }] },
+          { id: 'c4', shopName: 'Glow Beauty', owner: 'Farhana Akter', phone: '01611-000444', corner: 'cosmetics', code: 'COSM101', tier: 'Premium', fee: 1500, setupFee: 5000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 6500 }] },
+          { id: 'c5', shopName: 'Urban Men Showroom', owner: 'Sajib Mia', phone: '01511-000555', corner: 'showroom', code: 'SHOW101', tier: 'Premium', fee: 1800, setupFee: 6000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 7800 }] }
+        ],
+        corners: {
+          restaurant: {
+            settings: { companyName: CORNERS.restaurant.defaultCompany, phone: CORNERS.restaurant.defaultPhone, address: CORNERS.restaurant.defaultAddress, footer: 'Thank You! Please Come Again.', logo: '', ownerPwd: '1234', method: 'FIFO' },
+            products: [], wastage: [], sales: []
+          },
+          grocery: {
+            settings: { companyName: CORNERS.grocery.defaultCompany, phone: CORNERS.grocery.defaultPhone, address: CORNERS.grocery.defaultAddress, footer: 'Thank You! Fresh Goods Guaranteed.', logo: '', ownerPwd: '1234', method: 'FIFO' },
+            products: [], wastage: [], sales: []
+          },
+          computer: {
+            settings: { companyName: CORNERS.computer.defaultCompany, phone: CORNERS.computer.defaultPhone, address: CORNERS.computer.defaultAddress, footer: 'Warranty as per official policy.', logo: '', ownerPwd: '1234', method: 'LIFO' },
+            products: [], wastage: [], sales: []
+          },
+          cosmetics: {
+            settings: { companyName: CORNERS.cosmetics.defaultCompany, phone: CORNERS.cosmetics.defaultPhone, address: CORNERS.cosmetics.defaultAddress, footer: 'Thank You for Shopping With Us!', logo: '', ownerPwd: '1234', method: 'FIFO' },
+            products: [], wastage: [], sales: []
+          },
+          showroom: {
+            settings: { companyName: CORNERS.showroom.defaultCompany, phone: CORNERS.showroom.defaultPhone, address: CORNERS.showroom.defaultAddress, footer: 'Thank You! Exchange valid within 7 days with invoice.', logo: '', ownerPwd: '1234', method: 'FIFO' },
+            products: [], wastage: [], sales: []
+          }
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.corners && !parsed.corners.showroom) {
+            parsed.corners.showroom = {
+              settings: { companyName: CORNERS.showroom.defaultCompany, phone: CORNERS.showroom.defaultPhone, address: CORNERS.showroom.defaultAddress, footer: 'Thank You! Exchange valid within 7 days with invoice.', logo: '', ownerPwd: '1234', method: 'FIFO' },
+              products: [], wastage: [], sales: []
+            };
+          }
+          return parsed;
+        }
+      } catch (e) {}
+      return defaultState();
+    }
+
+    let state = loadState();
+    let cloudSyncFn = null;
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      if (typeof cloudSyncFn === 'function') cloudSyncFn(state);
+    }
+
+    let session = {
+      role: null, // 'admin' | 'client'
+      adminTab: 'dashboard',
+      activeCorner: null,
+      clientTab: 'pos',
+      clientCode: null,
+      cart: [],
+      editingProductId: null,
+      editingWastageId: null,
+      activeSettingsFolder: null,
+      activeInvoiceHTML: '',
+      activeInvoiceName: 'invoice',
+      historyClientId: null
+    };
+
+    let pwdCallback = null;
+
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl no-print ${type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      clearTimeout(window._t);
+      window._t = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    // ---- AUTH ----
+    function loginAdmin(e) {
+      e.preventDefault();
+      const pin = document.getElementById('login-admin-pin').value.trim();
+      if (pin !== state.adminPin) return showToast('Invalid Super Admin PIN!', 'error');
+      session.role = 'admin';
+      session.adminTab = 'dashboard';
+      render();
+    }
+
+    function loginClient(e) {
+      e.preventDefault();
+      const code = document.getElementById('login-client-code').value.trim().toUpperCase();
+      const client = state.clients.find(c => c.code.toUpperCase() === code);
+      if (!client) return showToast('Access Code not found!', 'error');
+      if (client.status !== 'active') return showToast('Account is locked. Contact SANN TECK IT.', 'error');
+      session.role = 'client';
+      session.activeCorner = client.corner;
+      session.clientCode = client.code;
+      session.clientTab = 'pos';
+      session.cart = [];
+      session.editingProductId = null;
+      render();
+    }
+
+    function logout() {
+      session.role = null;
+      session.activeCorner = null;
+      session.cart = [];
+      session.editingProductId = null;
+      render();
+    }
+
+    // ---- OWNER PWD ----
+    function requestOwnerPwd(cb) {
+      pwdCallback = cb;
+      document.getElementById('pwd-input').value = '';
+      document.getElementById('pwd-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pwd-input').focus(), 50);
+    }
+    function closePwdModal() {
+      document.getElementById('pwd-modal').classList.add('hidden');
+      pwdCallback = null;
+    }
+    function confirmPwdModal() {
+      const entered = document.getElementById('pwd-input').value;
+      const actual = state.corners[session.activeCorner].settings.ownerPwd || '1234';
+      if (entered !== actual) return showToast('Incorrect owner password!', 'error');
+      const cb = pwdCallback;
+      closePwdModal();
+      if (cb) cb();
+    }
+
+    // ---- ADMIN FUNCTIONS ----
+    function openClientModal(id = null) {
+      const c = id ? state.clients.find(x => x.id === id) : null;
+      document.getElementById('cm-title').textContent = c ? 'Edit Client' : 'Add New Client';
+      document.getElementById('cm-id').value = c ? c.id : '';
+      document.getElementById('cm-shop').value = c ? c.shopName : '';
+      document.getElementById('cm-owner').value = c ? c.owner : '';
+      document.getElementById('cm-phone').value = c ? c.phone : '';
+      document.getElementById('cm-corner').value = c ? c.corner : 'restaurant';
+      document.getElementById('cm-code').value = c ? c.code : '';
+      document.getElementById('cm-tier').value = c ? (c.tier || 'Premium') : 'Premium';
+      document.getElementById('cm-fee').value = c ? c.fee : 1500;
+      document.getElementById('cm-setup').value = c ? (c.setupFee || 0) : 5000;
+      document.getElementById('cm-pos').value = c ? (c.posFee || 0) : 0;
+      document.getElementById('client-modal').classList.remove('hidden');
+    }
+    function closeClientModal() { document.getElementById('client-modal').classList.add('hidden'); }
+
+    function saveClient(e) {
+      e.preventDefault();
+      const id = document.getElementById('cm-id').value;
+      const obj = {
+        shopName: document.getElementById('cm-shop').value.trim(),
+        owner: document.getElementById('cm-owner').value.trim(),
+        phone: document.getElementById('cm-phone').value.trim(),
+        corner: document.getElementById('cm-corner').value,
+        code: document.getElementById('cm-code').value.trim().toUpperCase(),
+        tier: document.getElementById('cm-tier').value,
+        fee: Number(document.getElementById('cm-fee').value || 0),
+        setupFee: Number(document.getElementById('cm-setup').value || 0),
+        posFee: Number(document.getElementById('cm-pos').value || 0)
+      };
+      if (id) {
+        const c = state.clients.find(x => x.id === id);
+        if (c) Object.assign(c, obj);
+        showToast('Client updated!');
+      } else {
+        const today = new Date().toISOString().slice(0, 10);
+        const total = obj.setupFee + obj.posFee + obj.fee;
+        const newClient = { id: 'c_' + Date.now(), ...obj, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: total }] };
+        state.clients.push(newClient);
+        closeClientModal();
+        saveState();
+        render();
+        openAdminInvoice(newClient.id);
+        return;
+      }
+      saveState();
+      closeClientModal();
+      render();
+    }
+
+    function toggleClientStatus(id) {
+      const c = state.clients.find(x => x.id === id);
+      if (!c) return;
+      c.status = c.status === 'active' ? 'locked' : 'active';
+      saveState();
+      showToast(`${c.shopName} is now ${c.status}.`);
+      render();
+    }
+
+    function deleteClient(id) {
+      state.clients = state.clients.filter(x => x.id !== id);
+      saveState();
+      showToast('Client deleted.');
+      render();
+    }
+
+    function openClientHistoryModal(id) {
+      session.historyClientId = id;
+      const c = state.clients.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('hm-title').textContent = `${c.shopName} — Payments`;
+      document.getElementById('hm-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('hm-amount').value = c.fee || 1500;
+      renderHistoryList(c);
+      document.getElementById('history-modal').classList.remove('hidden');
+    }
+    function closeHistoryModal() { document.getElementById('history-modal').classList.add('hidden'); }
+    function renderHistoryList(c) {
+      const list = document.getElementById('hm-list');
+      list.innerHTML = (c.payments || []).length
+        ? c.payments.slice().reverse().map(p => `
+          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div><div class="font-bold text-slate-800">${p.label || formatMonthYear(p.date)}</div><div class="text-[10px] text-slate-400">${p.date}</div></div>
+            <div class="font-black text-emerald-700">${money(p.amount)}</div>
+          </div>`).join('')
+        : `<p class="text-xs text-slate-400 text-center py-4">No payments recorded yet.</p>`;
+    }
+    function recordClientPayment(e) {
+      e.preventDefault();
+      const c = state.clients.find(x => x.id === session.historyClientId);
+      if (!c) return;
+      const date = document.getElementById('hm-date').value;
+      const amount = Number(document.getElementById('hm-amount').value || 0);
+      if (!date || amount <= 0) return;
+      c.payments = c.payments || [];
+      c.payments.push({ date, label: formatMonthYear(date), amount });
+      saveState();
+      renderHistoryList(c);
+      showToast(`Recorded ${money(amount)} for ${formatMonthYear(date)}`);
+      render();
+    }
+
+    function changeAdminPassword(e) {
+      e.preventDefault();
+      const cur = document.getElementById('adm-cur-pwd').value;
+      const nw = document.getElementById('adm-new-pwd').value;
+      const cf = document.getElementById('adm-cf-pwd').value;
+      if (cur !== state.adminPin) return showToast('Current PIN is incorrect!', 'error');
+      if (!nw || nw.length < 4) return showToast('New PIN must be at least 4 characters.', 'error');
+      if (nw !== cf) return showToast('New PIN and confirm PIN do not match!', 'error');
+      state.adminPin = nw;
+      saveState();
+      showToast('Admin PIN updated successfully!');
+      e.target.reset();
+    }
+
+    // ---- INVOICE PAD ----
+    function openAdminInvoice(clientId) {
+      const c = state.clients.find(x => x.id === clientId);
+      if (!c) return;
+      const items = [
+        { name: `Software Setup & Corner Configuration (${CORNERS[c.corner]?.name || c.corner})`, qty: 1, unit: 'Service', price: c.setupFee || 0 },
+        { name: `1 Month Advance Subscription (${c.tier} Member)`, qty: 1, unit: 'Month', price: c.fee || 0 }
+      ];
+      if ((c.posFee || 0) > 0) items.push({ name: 'POS Hardware Package', qty: 1, unit: 'Set', price: c.posFee });
+      const total = items.reduce((s, i) => s + i.qty * i.price, 0);
+      showInvoicePad({
+        isAdminBill: true,
+        invoiceNo: 'SANN-' + c.code + '-' + new Date().getFullYear(),
+        date: new Date().toLocaleDateString('en-US'),
+        companyName: 'SANN TECK IT',
+        phone: 'Sonagazi, Feni, Bangladesh',
+        address: 'Multi-Tenant SaaS POS & Inventory Platform',
+        logo: '',
+        customerName: c.shopName,
+        customerPhone: `${c.owner} • ${c.phone}`,
+        footer: `Congratulations! Welcome to SANN TECK IT as a ${c.tier} Member.`,
+        items, total
+      });
+    }
+
+    function openClientInvoiceBySaleId(saleId) {
+      const cData = state.corners[session.activeCorner];
+      const sale = cData.sales.find(s => s.id === saleId);
+      if (!sale) return;
+      const cfg = cData.settings;
+      showInvoicePad({
+        isAdminBill: false,
+        invoiceNo: sale.invoiceNo,
+        date: sale.date,
+        companyName: cfg.companyName,
+        phone: cfg.phone,
+        address: cfg.address,
+        logo: cfg.logo,
+        customerName: sale.customer || 'Walk-in Customer',
+        customerPhone: '',
+        footer: cfg.footer || 'Thank You! Please Come Again.',
+        items: sale.items,
+        total: sale.total
+      });
+    }
+
+    function showInvoicePad(r) {
+      document.getElementById('inv-btn-word-icon').innerHTML = iconSVG('doc', 'w-3.5 h-3.5');
+      document.getElementById('inv-btn-print-icon').innerHTML = iconSVG('print', 'w-3.5 h-3.5');
+
+      const watermark = r.logo
+        ? `<img src="${r.logo}" alt="" class="w-72 h-72 object-contain opacity-[0.06] -rotate-12 select-none pointer-events-none" />`
+        : `<div class="text-5xl font-black text-slate-900 opacity-[0.05] -rotate-12 select-none pointer-events-none uppercase tracking-widest text-center">${r.companyName}</div>`;
+
+      const brandLogo = r.isAdminBill
+        ? sannLogoSVG('w-12 h-12 shrink-0')
+        : (r.logo ? `<img src="${r.logo}" class="w-12 h-12 rounded-xl object-contain border border-slate-200" />` : `<div class="w-12 h-12 rounded-xl bg-indigo-600 text-white font-black flex items-center justify-center text-lg">${r.companyName.charAt(0)}</div>`);
+
+      const rows = (r.items || []).map((it, i) => `
+        <tr class="border-b border-slate-200">
+          <td class="py-2.5 px-3 text-slate-500">${i + 1}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">${it.name}</td>
+          <td class="py-2.5 px-3 text-center">${it.qty}${it.unit ? ' ' + it.unit : ''}</td>
+          <td class="py-2.5 px-3 text-right">${money(it.price)}</td>
+          <td class="py-2.5 px-3 text-right font-bold text-slate-900">${money(it.qty * it.price)}</td>
+        </tr>`).join('');
+
+      const termsBlock = r.isAdminBill ? `
+        <div class="mt-6 p-4 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-slate-700 space-y-1">
+          <div class="font-bold text-sky-900">Terms &amp; Conditions &amp; Mutual Agreement</div>
+          <p>1. Monthly subscription must be cleared on or before the 5th of each month to avoid auto-lock.</p>
+          <p>2. Technical support &amp; updates are covered under your active SANN TECK IT membership tier.</p>
+          <p>3. Client data privacy is strictly protected; SANN TECK IT never accesses internal sales records.</p>
+        </div>` : '';
+
+      const html = `
+        <div class="relative border-2 border-sky-600 rounded-xl p-6 overflow-hidden">
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none z-0">${watermark}</div>
+          <div class="relative z-10 space-y-6">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-sky-600 pb-4">
+              <div class="flex items-center gap-3">
+                ${brandLogo}
+                <div>
+                  <h2 class="text-xl font-black text-slate-900 tracking-tight">${r.companyName}</h2>
+                  <p class="text-xs text-slate-600">${r.phone || ''}</p>
+                  <p class="text-[11px] text-slate-500">${r.address || ''}</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-[11px] font-bold uppercase tracking-wider mb-1">Official Invoice</span>
+                <div class="text-xs font-mono font-bold text-slate-800">${r.invoiceNo}</div>
+                <div class="text-[11px] text-slate-500">Date: ${r.date}</div>
+              </div>
+            </div>
+
+            <div class="flex justify-between items-center text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+              <div><span class="text-slate-500 font-medium">Bill To:</span> <span class="font-bold text-slate-900 ml-1">${r.customerName}</span></div>
+              ${r.customerPhone ? `<div class="text-slate-600">${r.customerPhone}</div>` : ''}
+            </div>
+
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-900 text-white text-left">
+                  <th class="py-2 px-3 rounded-tl-lg">#</th>
+                  <th class="py-2 px-3">Description</th>
+                  <th class="py-2 px-3 text-center">Qty</th>
+                  <th class="py-2 px-3 text-right">Unit Price</th>
+                  <th class="py-2 px-3 text-right rounded-tr-lg">Total</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+
+            <div class="flex justify-end">
+              <div class="w-56 p-3 rounded-xl bg-slate-900 text-white flex justify-between items-center">
+                <span class="text-xs font-semibold text-slate-300">Grand Total</span>
+                <span class="text-lg font-black">${money(r.total)}</span>
+              </div>
+            </div>
+
+            ${termsBlock}
+
+            <div class="pt-4 border-t border-slate-200 text-center text-xs font-semibold text-slate-600">
+              ${r.footer}
+            </div>
+          </div>
+        </div>`;
+
+      session.activeInvoiceHTML = html;
+      session.activeInvoiceName = r.invoiceNo;
+      document.getElementById('print-area').innerHTML = html;
+      document.getElementById('invoice-modal').classList.remove('hidden');
+    }
+
+    function closeInvoiceModal() { document.getElementById('invoice-modal').classList.add('hidden'); }
+    function downloadInvoiceWord() {
+      const full = `<html><head><meta charset="utf-8"><title>${session.activeInvoiceName}</title></head><body>${session.activeInvoiceHTML}</body></html>`;
+      const blob = new Blob([full], { type: 'application/msword' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${session.activeInvoiceName}.doc`;
+      a.click();
+    }
+
+    // ---- CLIENT POS / INVENTORY / WASTAGE / SALES ----
+    function addToCart(pid) {
+      const p = state.corners[session.activeCorner].products.find(x => x.id === pid);
+      if (!p || p.stock <= 0) return showToast('Out of stock!', 'error');
+      const existing = session.cart.find(i => i.id === pid);
+      if (existing) {
+        if (existing.qty >= p.stock) return showToast('Maximum available stock reached.', 'error');
+        existing.qty++;
+      } else {
+        session.cart.push({ id: p.id, name: p.name, price: p.price, unit: p.unit || 'Pcs', qty: 1 });
+      }
+      render();
+    }
+    function updateCartQty(pid, delta) {
+      const idx = session.cart.findIndex(i => i.id === pid);
+      if (idx === -1) return;
+      const p = state.corners[session.activeCorner].products.find(x => x.id === pid);
+      const next = session.cart[idx].qty + delta;
+      if (next <= 0) session.cart.splice(idx, 1);
+      else if (p && next <= p.stock) session.cart[idx].qty = next;
+      else showToast('Maximum stock reached.', 'error');
+      render();
+    }
+    function completeSale() {
+      if (!session.cart.length) return showToast('Cart is empty!', 'error');
+      const cData = state.corners[session.activeCorner];
+      const customer = (document.getElementById('pos-customer')?.value || '').trim() || 'Walk-in Customer';
+      const total = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+      session.cart.forEach(item => {
+        const p = cData.products.find(x => x.id === item.id);
+        if (p) p.stock = Math.max(0, +(p.stock - item.qty).toFixed(3));
+      });
+      const sale = {
+        id: 's_' + Date.now(),
+        invoiceNo: `${session.activeCorner.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+        date: new Date().toLocaleDateString('en-US'),
+        customer,
+        items: [...session.cart],
+        total
+      };
+      cData.sales.unshift(sale);
+      session.cart = [];
+      saveState();
+      showToast('Sale completed!');
+      openReceiptModal(sale);
+      render();
+    }
+
+    function openReceiptModal(sale) {
+      const cfg = state.corners[session.activeCorner].settings;
+      const rows = sale.items.map(i => `
+        <div class="flex justify-between"><span>${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}</span><span>${money(i.qty * i.price)}</span></div>
+      `).join('');
+      document.getElementById('receipt-body').innerHTML = `
+        <div class="text-center border-b border-dashed border-slate-400 pb-2">
+          ${cfg.logo ? `<img src="${cfg.logo}" class="w-10 h-10 object-contain mx-auto mb-1" />` : ''}
+          <div class="font-bold text-sm">${cfg.companyName}</div>
+          <div class="text-[10px]">${cfg.phone}</div>
+          <div class="text-[10px]">${cfg.address}</div>
+        </div>
+        <div class="flex justify-between text-[10px]"><span>Inv: ${sale.invoiceNo}</span><span>${sale.date}</span></div>
+        <div class="text-[10px]">Customer: ${sale.customer}</div>
+        <div class="border-y border-dashed border-slate-400 py-2 space-y-1">${rows}</div>
+        <div class="flex justify-between font-bold text-xs"><span>TOTAL</span><span>${money(sale.total)}</span></div>
+        <div class="text-center text-[10px] pt-2 text-slate-500">${cfg.footer}</div>`;
+      document.getElementById('receipt-modal').classList.remove('hidden');
+    }
+    function closeReceiptModal() { document.getElementById('receipt-modal').classList.add('hidden'); }
+
+    function addProduct(e) {
+      e.preventDefault();
+      const cData = state.corners[session.activeCorner];
+      const obj = {
+        name: document.getElementById('inv-name').value.trim(),
+        sku: document.getElementById('inv-sku').value.trim() || 'SKU-' + Math.floor(100 + Math.random() * 899),
+        stock: Number(document.getElementById('inv-stock').value || 0),
+        unit: document.getElementById('inv-unit').value || 'Pcs',
+        cost: Number(document.getElementById('inv-cost').value || 0),
+        price: Number(document.getElementById('inv-price').value || 0),
+        meta: document.getElementById('inv-meta').value.trim()
+      };
+      if (session.editingProductId) {
+        const p = cData.products.find(x => x.id === session.editingProductId);
+        if (p) Object.assign(p, obj);
+        session.editingProductId = null;
+        showToast('Product updated!');
+      } else {
+        cData.products.push({ id: 'p_' + Date.now(), ...obj });
+        showToast('Product added to inventory!');
+      }
+      saveState();
+      render();
+    }
+
+    function startEditProduct(id) {
+      requestOwnerPwd(() => {
+        session.editingProductId = id;
+        render();
+      });
+    }
+    function cancelEditProduct() { session.editingProductId = null; render(); }
+    function deleteProduct(id) {
+      requestOwnerPwd(() => {
+        const cData = state.corners[session.activeCorner];
+        cData.products = cData.products.filter(x => x.id !== id);
+        saveState();
+        showToast('Product deleted.');
+        render();
+      });
+    }
+
+    function deleteSale(id) {
+      requestOwnerPwd(() => {
+        const cData = state.corners[session.activeCorner];
+        const sale = cData.sales.find(s => s.id === id);
+        if (sale) {
+          sale.items.forEach(it => {
+            const p = cData.products.find(x => x.id === it.id);
+            if (p) p.stock = +(p.stock + it.qty).toFixed(3);
+          });
+        }
+        cData.sales = cData.sales.filter(s => s.id !== id);
+        saveState();
+        showToast('Sale deleted & stock restored.');
+        render();
+      });
+    }
+
+    function startEditSale(id) {
+      requestOwnerPwd(() => {
+        const cData = state.corners[session.activeCorner];
+        const sale = cData.sales.find(s => s.id === id);
+        if (!sale) return;
+        document.getElementById('es-id').value = sale.id;
+        document.getElementById('es-inv-no').textContent = sale.invoiceNo;
+        document.getElementById('es-customer').value = sale.customer || 'Walk-in Customer';
+        const wrap = document.getElementById('es-items');
+        wrap.innerHTML = sale.items.map((it, idx) => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div class="flex-1">
+              <div class="font-bold text-slate-800">${it.name}</div>
+              <div class="text-[10px] text-slate-500">${money(it.price)} / ${it.unit || 'Pcs'}</div>
+            </div>
+            <input type="number" step="any" min="0" value="${it.qty}" data-idx="${idx}" oninput="recalcEditSaleTotal()" class="es-qty-input w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-center font-bold" />
+          </div>`).join('');
+        recalcEditSaleTotal();
+        document.getElementById('edit-sale-modal').classList.remove('hidden');
+      });
+    }
+    function closeEditSaleModal() {
+      document.getElementById('edit-sale-modal').classList.add('hidden');
+    }
+    function recalcEditSaleTotal() {
+      const id = document.getElementById('es-id').value;
+      const sale = state.corners[session.activeCorner]?.sales.find(s => s.id === id);
+      if (!sale) return;
+      let total = 0;
+      document.querySelectorAll('.es-qty-input').forEach(inp => {
+        const idx = Number(inp.dataset.idx);
+        const qty = Math.max(0, Number(inp.value || 0));
+        if (sale.items[idx]) total += qty * sale.items[idx].price;
+      });
+      document.getElementById('es-total').textContent = money(total);
+    }
+    function saveEditedSale(e) {
+      e.preventDefault();
+      const cData = state.corners[session.activeCorner];
+      const id = document.getElementById('es-id').value;
+      const sale = cData.sales.find(s => s.id === id);
+      if (!sale) return;
+      const inputs = Array.from(document.querySelectorAll('.es-qty-input'));
+      const newItems = [];
+      let newTotal = 0;
+      sale.items.forEach((it, idx) => {
+        const newQty = Math.max(0, Number(inputs[idx]?.value || 0));
+        const diff = newQty - it.qty;
+        const p = cData.products.find(x => x.id === it.id);
+        if (p) p.stock = Math.max(0, +(p.stock - diff).toFixed(3));
+        if (newQty > 0) {
+          newItems.push({ ...it, qty: newQty });
+          newTotal += newQty * it.price;
+        }
+      });
+      if (!newItems.length) {
+        cData.sales = cData.sales.filter(s => s.id !== id);
+        showToast('All quantities set to 0 — sale removed & stock restored.');
+      } else {
+        sale.customer = document.getElementById('es-customer').value.trim() || 'Walk-in Customer';
+        sale.items = newItems;
+        sale.total = newTotal;
+        showToast('Sale updated & stock adjusted!');
+      }
+      saveState();
+      closeEditSaleModal();
+      render();
+    }
+
+    function addWastage(e) {
+      e.preventDefault();
+      const cData = state.corners[session.activeCorner];
+      const pid = document.getElementById('wst-prod').value;
+      const qty = Number(document.getElementById('wst-qty').value || 0);
+      const reason = document.getElementById('wst-reason').value.trim() || 'Damaged / Expired';
+      const p = cData.products.find(x => x.id === pid);
+      if (!p || qty <= 0) return showToast('Select valid product & quantity.', 'error');
+
+      if (session.editingWastageId) {
+        const w = cData.wastage.find(x => x.id === session.editingWastageId);
+        if (w) {
+          const oldP = cData.products.find(x => x.id === w.productId || x.name === w.name);
+          if (oldP) oldP.stock = +(oldP.stock + w.qty).toFixed(3);
+          p.stock = Math.max(0, +(p.stock - qty).toFixed(3));
+          w.productId = p.id;
+          w.name = p.name;
+          w.qty = qty;
+          w.unit = p.unit || 'Pcs';
+          w.cost = p.cost * qty;
+          w.reason = reason;
+        }
+        session.editingWastageId = null;
+        showToast('Wastage updated & stock adjusted!');
+      } else {
+        p.stock = Math.max(0, +(p.stock - qty).toFixed(3));
+        cData.wastage.push({ id: 'w_' + Date.now(), date: new Date().toLocaleDateString('en-US'), productId: p.id, name: p.name, qty, unit: p.unit || 'Pcs', cost: p.cost * qty, reason });
+        showToast('Wastage recorded & stock adjusted!');
+      }
+      saveState();
+      render();
+    }
+
+    function startEditWastage(id) {
+      requestOwnerPwd(() => {
+        session.editingWastageId = id;
+        render();
+      });
+    }
+    function cancelEditWastage() {
+      session.editingWastageId = null;
+      render();
+    }
+    function deleteWastage(id) {
+      requestOwnerPwd(() => {
+        const cData = state.corners[session.activeCorner];
+        const w = cData.wastage.find(x => x.id === id);
+        if (w) {
+          const p = cData.products.find(x => x.id === w.productId || x.name === w.name);
+          if (p) p.stock = +(p.stock + w.qty).toFixed(3);
+        }
+        cData.wastage = cData.wastage.filter(x => x.id !== id);
+        saveState();
+        showToast('Wastage deleted & stock restored.');
+        render();
+      });
+    }
+
+    function saveCornerSettings(e) {
+      e.preventDefault();
+      const cfg = state.corners[session.activeCorner].settings;
+      cfg.companyName = document.getElementById('set-name').value.trim() || cfg.companyName;
+      cfg.phone = document.getElementById('set-phone').value.trim();
+      cfg.address = document.getElementById('set-address').value.trim();
+      cfg.footer = document.getElementById('set-footer').value.trim();
+      cfg.method = document.getElementById('set-method').value;
+      saveState();
+      showToast('Shop branding & receipt settings saved!');
+      render();
+    }
+
+    function changeClientOwnerPassword(e) {
+      e.preventDefault();
+      const cfg = state.corners[session.activeCorner].settings;
+      const cur = document.getElementById('cli-cur-pwd').value;
+      const nw = document.getElementById('cli-new-pwd').value;
+      const cf = document.getElementById('cli-cf-pwd').value;
+      const actual = cfg.ownerPwd || '1234';
+      if (cur !== actual) return showToast('Current password is incorrect!', 'error');
+      if (!nw || nw.length < 4) return showToast('New password must be at least 4 characters.', 'error');
+      if (nw !== cf) return showToast('New password and confirm password do not match!', 'error');
+      cfg.ownerPwd = nw;
+      saveState();
+      showToast('Owner password updated successfully!');
+      e.target.reset();
+    }
+
+    function toggleSettingsFolder(folderId) {
+      session.activeSettingsFolder = session.activeSettingsFolder === folderId ? null : folderId;
+      render();
+    }
+
+    function uploadShopLogo(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.corners[session.activeCorner].settings.logo = reader.result;
+        saveState();
+        showToast('Shop logo updated!');
+        render();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ---- CSV / JSON EXPORTS ----
+    function downloadCSV(filename, rows) {
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = filename;
+      a.click();
+    }
+    function exportInventoryCSV() {
+      const c = state.corners[session.activeCorner];
+      downloadCSV(`${session.activeCorner}_inventory.csv`, [['Name', 'SKU', 'Stock', 'Unit', 'Cost', 'Price', 'Meta'], ...c.products.map(p => [p.name, p.sku, p.stock, p.unit || 'Pcs', p.cost, p.price, p.meta])]);
+    }
+    function exportWastageCSV() {
+      const c = state.corners[session.activeCorner];
+      downloadCSV(`${session.activeCorner}_wastage.csv`, [['Date', 'Item', 'Qty', 'Unit', 'Loss', 'Reason'], ...c.wastage.map(w => [w.date, w.name, w.qty, w.unit || 'Pcs', w.cost, w.reason])]);
+    }
+    function exportSalesCSV() {
+      const c = state.corners[session.activeCorner];
+      downloadCSV(`${session.activeCorner}_sales.csv`, [['Invoice', 'Date', 'Customer', 'Total'], ...c.sales.map(s => [s.invoiceNo, s.date, s.customer, s.total])]);
+    }
+    function backupJSON() {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+      a.download = `SANN_TECK_IT_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    }
+
+    // ---- RENDER ----
+    function render() {
+      const root = document.getElementById('app');
+      if (!session.role) {
+        root.innerHTML = renderLogin();
+      } else if (session.role === 'admin') {
+        root.innerHTML = renderAdmin();
+      } else {
+        root.innerHTML = renderClient();
+      }
+    }
+
+    function renderLogin() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950">
+          <div class="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+            <div class="text-white space-y-4 text-center md:text-left p-4">
+              <div class="flex justify-center md:justify-start">${sannLogoSVG('w-16 h-16')}</div>
+              <span class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-200 text-xs font-semibold">
+                Multi-Tenant SaaS POS &amp; Inventory Platform
+              </span>
+              <h1 class="text-3xl sm:text-4xl font-black tracking-tight">SANN <span class="text-sky-400">TECK IT</span></h1>
+              <p class="text-sm text-slate-300 leading-relaxed">
+                Unified cloud-ready POS, Inventory, Wastage, and A4 Branded Invoicing for <b>Restaurant, Grocery, Computer, Cosmetics &amp; Showroom</b>.
+              </p>
+            </div>
+            <div class="space-y-4">
+              <form onsubmit="loginClient(event)" class="bg-white rounded-2xl p-6 shadow-2xl space-y-3">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('pos', 'w-4 h-4 text-indigo-600')} Client Corner Login</h2>
+                <input id="login-client-code" required placeholder="Enter Access Code" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition">Enter Shop Workspace</button>
+              </form>
+              <form onsubmit="loginAdmin(event)" class="bg-slate-900/90 border border-slate-700 rounded-2xl p-5 shadow-xl space-y-3 text-white">
+                <h2 class="text-sm font-bold flex items-center gap-2 text-sky-300">${iconSVG('lock', 'w-4 h-4')} Super Admin Login</h2>
+                <div class="flex gap-2">
+                  <div class="relative flex-1">
+                    <input id="login-admin-pin" type="password" required placeholder="Admin PIN (default: admin123)" class="w-full pl-3 pr-9 py-2 rounded-xl bg-slate-800 border border-slate-600 text-xs text-white outline-none focus:ring-2 focus:ring-sky-500" />
+                    <button type="button" onclick="togglePwd('login-admin-pin', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" title="Show/Hide PIN">${iconSVG('eye', 'w-4 h-4')}</button>
+                  </div>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black">Login</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderAdmin() {
+      const totalClients = state.clients.length;
+      const activeClients = state.clients.filter(c => c.status === 'active').length;
+      const monthlyMRR = state.clients.filter(c => c.status === 'active').reduce((s, c) => s + (c.fee || 0), 0);
+
+      let body = '';
+      if (session.adminTab === 'dashboard') {
+        body = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Total Clients</div><div class="text-2xl font-black text-slate-900 mt-1">${totalClients}</div></div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Active Subscriptions</div><div class="text-2xl font-black text-emerald-600 mt-1">${activeClients}</div></div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm"><div class="text-xs font-semibold text-slate-500">Est. Monthly Revenue</div><div class="text-2xl font-black text-indigo-600 mt-1">${money(monthlyMRR)}</div></div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-4">
+            ${Object.values(CORNERS).map(c => {
+              const cnt = state.clients.filter(x => x.corner === c.id).length;
+              return `<div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-2">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${c.color} text-white flex items-center justify-center">${iconSVG(c.icon, 'w-5 h-5')}</div>
+                <div class="text-xs font-bold text-slate-800">${c.name}</div>
+                <div class="text-[11px] text-slate-500">${cnt} Client(s)</div>
+              </div>`;
+            }).join('')}
+          </div>`;
+      } else if (session.adminTab === 'clients') {
+        body = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-extrabold text-slate-900">Client Directory</h2>
+            <button onclick="openClientModal()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('plus', 'w-4 h-4')} Add New Client</button>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr><th class="px-4 py-3">Shop / Owner</th><th class="px-4 py-3">Corner</th><th class="px-4 py-3">Code</th><th class="px-4 py-3">Tier / Fee</th><th class="px-4 py-3">Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${state.clients.map(c => `
+                  <tr>
+                    <td class="px-4 py-3"><div class="font-bold text-slate-900">${c.shopName}</div><div class="text-[11px] text-slate-500">${c.owner} • ${c.phone}</div></td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${CORNERS[c.corner]?.badge || 'bg-slate-100'}">${CORNERS[c.corner]?.name || c.corner}</span></td>
+                    <td class="px-4 py-3 font-mono font-bold text-indigo-700">${c.code}</td>
+                    <td class="px-4 py-3"><div class="font-semibold">${c.tier}</div><div class="text-[11px] text-slate-500">${money(c.fee)}/mo</div></td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${c.status}</span></td>
+                    <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                      <button onclick="openAdminInvoice('${c.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold hover:bg-sky-100">Invoice</button>
+                      <button onclick="openClientHistoryModal('${c.id}')" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100">Payments</button>
+                      <button onclick="openClientModal('${c.id}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold hover:bg-slate-200">Edit</button>
+                      <button onclick="toggleClientStatus('${c.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold hover:bg-amber-100">${c.status === 'active' ? 'Lock' : 'Unlock'}</button>
+                      <button onclick="deleteClient('${c.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">Delete</button>
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } else {
+        body = `
+          <div class="max-w-md space-y-5">
+            <form onsubmit="changeAdminPassword(event)" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('lock', 'w-4 h-4 text-sky-600')} Change Super Admin PIN</h3>
+              <div class="relative">
+                <input id="adm-cur-pwd" type="password" required placeholder="Current PIN" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="button" onclick="togglePwd('adm-cur-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+              </div>
+              <div class="relative">
+                <input id="adm-new-pwd" type="password" required placeholder="New PIN" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="button" onclick="togglePwd('adm-new-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+              </div>
+              <div class="relative">
+                <input id="adm-cf-pwd" type="password" required placeholder="Confirm New PIN" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                <button type="button" onclick="togglePwd('adm-cf-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+              </div>
+              <button type="submit" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">Update Admin PIN</button>
+            </form>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
+              <h3 class="text-sm font-extrabold text-slate-900">System Backup</h3>
+              <p class="text-xs text-slate-500">Download a complete JSON backup of all clients &amp; records.</p>
+              <button onclick="backupJSON()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-4 h-4')} Download JSON Backup</button>
+            </div>
+          </div>`;
+      }
+
+      return `
+        <header class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex items-center gap-3">
+            ${sannLogoSVG('w-9 h-9 bg-white/95 rounded-xl p-1')}
+            <div>
+              <div class="font-black text-sm tracking-tight">SANN TECK IT <span class="text-sky-400 font-semibold text-xs ml-1">Super Admin</span></div>
+              <div class="text-[11px] text-slate-400">Client Access &amp; Subscription Control — Privacy Protected</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="session.adminTab='dashboard';render()" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${session.adminTab === 'dashboard' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">${iconSVG('dashboard', 'w-3.5 h-3.5')} Dashboard</button>
+            <button onclick="session.adminTab='clients';render()" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${session.adminTab === 'clients' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">${iconSVG('users', 'w-3.5 h-3.5')} Clients</button>
+            <button onclick="session.adminTab='settings';render()" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${session.adminTab === 'settings' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}">${iconSVG('settings', 'w-3.5 h-3.5')} Settings</button>
+            <button onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 flex items-center gap-1.5">${iconSVG('logout', 'w-3.5 h-3.5')} Logout</button>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">${body}</main>`;
+    }
+
+    function renderClient() {
+      const cMeta = CORNERS[session.activeCorner];
+      const cData = state.corners[session.activeCorner];
+      const cfg = cData.settings;
+      const ep = session.editingProductId ? cData.products.find(x => x.id === session.editingProductId) : null;
+
+      let tabContent = '';
+      if (session.clientTab === 'pos') {
+        const total = session.cart.reduce((s, i) => s + i.qty * i.price, 0);
+        tabContent = `
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-8">
+              ${cData.products.length ? `
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  ${cData.products.map(p => `
+                    <button onclick="addToCart('${p.id}')" class="bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 shadow-sm text-left transition flex flex-col justify-between">
+                      <div>
+                        <div class="font-bold text-slate-900 text-sm">${p.name}</div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${p.sku} • Stock: <b class="${p.stock > 0 ? 'text-emerald-600' : 'text-rose-600'}">${p.stock} ${p.unit || 'Pcs'}</b></div>
+                      </div>
+                      <div class="text-sm font-black text-indigo-600 mt-3">${money(p.price)} <span class="text-[10px] font-medium text-slate-400">/ ${p.unit || 'Pcs'}</span></div>
+                    </button>`).join('')}
+                </div>` : `
+                <div class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center space-y-3">
+                  <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">${iconSVG('box', 'w-6 h-6')}</div>
+                  <h3 class="text-sm font-extrabold text-slate-800">No Products in Inventory Yet</h3>
+                  <p class="text-xs text-slate-500 max-w-sm mx-auto">Add your shop products with price, stock &amp; measurement units in the Inventory tab to start billing.</p>
+                  <button onclick="session.clientTab='inventory';render()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Go to Inventory &amp; Add Products</button>
+                </div>`}
+            </div>
+            <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col space-y-4 h-fit">
+              <div class="font-extrabold text-sm text-slate-900 flex items-center gap-2">${iconSVG('pos', 'w-4 h-4 text-indigo-600')} Current Bill</div>
+              <input id="pos-customer" placeholder="${cMeta.customerPlaceholder}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+              <div class="space-y-2 max-h-64 overflow-y-auto">
+                ${session.cart.length ? session.cart.map(i => `
+                  <div class="flex items-center justify-between text-xs bg-slate-50 p-2 rounded-xl border border-slate-200">
+                    <div><div class="font-bold text-slate-800">${i.name}</div><div class="text-[10px] text-slate-500">${money(i.price)} / ${i.unit || 'Pcs'}</div></div>
+                    <div class="flex items-center gap-1.5">
+                      <button onclick="updateCartQty('${i.id}', -1)" class="w-6 h-6 rounded-lg bg-slate-200 font-bold">-</button>
+                      <span class="w-6 text-center font-bold">${i.qty}</span>
+                      <button onclick="updateCartQty('${i.id}', 1)" class="w-6 h-6 rounded-lg bg-slate-200 font-bold">+</button>
+                    </div>
+                  </div>`).join('') : `<p class="text-xs text-slate-400 text-center py-6">Tap a product to add to bill.</p>`}
+              </div>
+              <div class="border-t border-slate-200 pt-3 flex justify-between items-center">
+                <span class="text-xs font-semibold text-slate-500">Total Payable</span>
+                <span class="text-lg font-black text-slate-900">${money(total)}</span>
+              </div>
+              <button onclick="completeSale()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition">Complete Sale &amp; Receipt</button>
+            </div>
+          </div>`;
+      } else if (session.clientTab === 'inventory') {
+        tabContent = `
+          <div class="space-y-4">
+            <form onsubmit="addProduct(event)" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+              <div class="col-span-2 sm:col-span-6 flex items-center justify-between mb-1">
+                <div class="text-xs font-bold text-slate-700">${ep ? `Editing Product: ${ep.name}` : 'Add New Product to Inventory'}</div>
+                ${ep ? `<button type="button" onclick="cancelEditProduct()" class="text-xs font-semibold text-rose-600 hover:underline">Cancel Edit</button>` : ''}
+              </div>
+              <input id="inv-name" required value="${ep ? ep.name : ''}" placeholder="Product Name" class="col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="inv-sku" value="${ep ? ep.sku : ''}" placeholder="SKU" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="inv-stock" type="number" step="any" min="0" required value="${ep ? ep.stock : ''}" placeholder="Stock Qty" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <select id="inv-unit" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+                ${UNIT_OPTIONS.map(u => `<option value="${u}" ${(ep?.unit || 'Pcs') === u ? 'selected' : ''}>${u}</option>`).join('')}
+              </select>
+              <input id="inv-cost" type="number" step="any" min="0" value="${ep ? ep.cost : ''}" placeholder="Cost" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="inv-price" type="number" step="any" min="0" required value="${ep ? ep.price : ''}" placeholder="Sale Price" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="inv-meta" value="${ep ? (ep.meta || '') : ''}" placeholder="${cMeta.metaLabel}" class="col-span-2 sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <button type="submit" class="col-span-2 py-2 rounded-xl ${ep ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-bold">${ep ? 'Update Product' : 'Add Product'}</button>
+            </form>
+            <div class="flex justify-end"><button onclick="exportInventoryCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Excel (.csv)</button></div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr><th class="px-4 py-3">Product</th><th class="px-4 py-3">SKU</th><th class="px-4 py-3">Stock</th><th class="px-4 py-3">Price</th><th class="px-4 py-3">Details</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${cData.products.length ? cData.products.map(p => `
+                    <tr>
+                      <td class="px-4 py-2.5 font-bold text-slate-800">${p.name}</td>
+                      <td class="px-4 py-2.5 font-mono text-slate-500">${p.sku}</td>
+                      <td class="px-4 py-2.5 font-bold">${p.stock} <span class="text-[10px] font-semibold text-slate-500">${p.unit || 'Pcs'}</span></td>
+                      <td class="px-4 py-2.5 font-bold text-indigo-700">${money(p.price)}</td>
+                      <td class="px-4 py-2.5 text-slate-500">${p.meta || '-'}</td>
+                      <td class="px-4 py-2.5 text-right space-x-1">
+                        <button onclick="startEditProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button>
+                        <button onclick="deleteProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>
+                      </td>
+                    </tr>`).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No products added yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      } else if (session.clientTab === 'sales') {
+        tabContent = `
+          <div class="space-y-3">
+            <div class="flex justify-end"><button onclick="exportSalesCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Excel (.csv)</button></div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr><th class="px-4 py-3">Invoice</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Customer</th><th class="px-4 py-3">Total</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${cData.sales.length ? cData.sales.map(s => `
+                    <tr>
+                      <td class="px-4 py-2.5 font-mono font-bold text-indigo-700">${s.invoiceNo}</td>
+                      <td class="px-4 py-2.5 text-slate-500">${s.date}</td>
+                      <td class="px-4 py-2.5 font-semibold">${s.customer}</td>
+                      <td class="px-4 py-2.5 font-black text-emerald-700">${money(s.total)}</td>
+                      <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                        <button onclick="openClientInvoiceBySaleId('${s.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold">Invoice</button>
+                        <button onclick='openReceiptModal(${JSON.stringify(s).replace(/'/g, "&#39;")})' class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Print</button>
+                        <button onclick="startEditSale('${s.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button>
+                        <button onclick="deleteSale('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>
+                      </td>
+                    </tr>`).join('') : `<tr><td colspan="5" class="text-center py-6 text-slate-400">No sales recorded yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      } else if (session.clientTab === 'wastage') {
+        const ew = session.editingWastageId ? cData.wastage.find(x => x.id === session.editingWastageId) : null;
+        tabContent = `
+          <div class="space-y-4">
+            <form onsubmit="addWastage(event)" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3">
+              ${ew ? `<div class="sm:col-span-4 flex items-center justify-between text-xs font-bold text-amber-700"><span>Editing Wastage: ${ew.name}</span><button type="button" onclick="cancelEditWastage()" class="text-rose-600 hover:underline">Cancel Edit</button></div>` : ''}
+              <select id="wst-prod" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs">${cData.products.map(p => `<option value="${p.id}" ${(ew && (ew.productId === p.id || ew.name === p.name)) ? 'selected' : ''}>${p.name} (Stock: ${p.stock} ${p.unit || 'Pcs'})</option>`).join('')}</select>
+              <input id="wst-qty" type="number" step="any" min="0.01" required value="${ew ? ew.qty : ''}" placeholder="Qty" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <input id="wst-reason" value="${ew ? (ew.reason || '') : ''}" placeholder="Reason (Expired / Damaged)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+              <button type="submit" class="py-2 rounded-xl ${ew ? 'bg-amber-600 hover:bg-amber-700' : 'bg-rose-600 hover:bg-rose-700'} text-white text-xs font-bold">${ew ? 'Update Wastage' : 'Record Wastage'}</button>
+            </form>
+            <div class="flex justify-end"><button onclick="exportWastageCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Excel (.csv)</button></div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Loss</th><th class="px-4 py-3">Reason</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${cData.wastage.length ? cData.wastage.map(w => `<tr><td class="px-4 py-2.5">${w.date}</td><td class="px-4 py-2.5 font-bold">${w.name}</td><td class="px-4 py-2.5">${w.qty} ${w.unit || 'Pcs'}</td><td class="px-4 py-2.5 text-rose-600 font-bold">${money(w.cost)}</td><td class="px-4 py-2.5 text-slate-500">${w.reason}</td><td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap"><button onclick="startEditWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button></td></tr>`).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No wastage recorded.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      } else {
+        const openFolder = session.activeSettingsFolder;
+        tabContent = `
+          <div class="max-w-2xl space-y-3">
+            <!-- Folder 1: Shop Branding & Receipt Settings -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <button type="button" onclick="toggleSettingsFolder('branding')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">${iconSVG('settings', 'w-5 h-5')}</div>
+                  <div>
+                    <div class="text-sm font-extrabold text-slate-900">Shop Branding &amp; Receipt Settings</div>
+                    <div class="text-[11px] text-slate-500">Logo watermark, shop name, phone, address, footer &amp; stock method</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-slate-400">${openFolder === 'branding' ? '▲' : '▼'}</span>
+              </button>
+              ${openFolder === 'branding' ? `
+                <form onsubmit="saveCornerSettings(event)" class="px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
+                  <div class="flex items-center gap-4">
+                    ${cfg.logo ? `<img src="${cfg.logo}" class="w-16 h-16 rounded-xl object-contain border border-slate-200 bg-white p-1" />` : `<div class="w-16 h-16 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 text-xs font-bold">No Logo</div>`}
+                    <label class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold cursor-pointer">
+                      Upload Shop Logo (Watermark &amp; Invoice)
+                      <input type="file" accept="image/*" onchange="uploadShopLogo(event)" class="hidden" />
+                    </label>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Shop Name</label><input id="set-name" value="${cfg.companyName}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
+                    <div><label class="block text-[11px] font-semibold text-slate-600 mb-1">Phone</label><input id="set-phone" value="${cfg.phone}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
+                    <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Address</label><input id="set-address" value="${cfg.address}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
+                    <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Receipt Footer Message</label><input id="set-footer" value="${cfg.footer}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" /></div>
+                    <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Stock Method</label><select id="set-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"><option value="FIFO" ${cfg.method === 'FIFO' ? 'selected' : ''}>FIFO (First In, First Out)</option><option value="LIFO" ${cfg.method === 'LIFO' ? 'selected' : ''}>LIFO (Last In, First Out)</option></select></div>
+                  </div>
+                  <p class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                    Your uploaded <b>Logo</b> and <b>Shop Name</b> are automatically applied to all POS thermal receipts and A4 invoices (with watermark).
+                  </p>
+                  <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Save Branding &amp; Settings</button>
+                </form>
+              ` : ''}
+            </div>
+
+            <!-- Folder 2: Privacy & Password -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <button type="button" onclick="toggleSettingsFolder('privacy')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">${iconSVG('lock', 'w-5 h-5')}</div>
+                  <div>
+                    <div class="text-sm font-extrabold text-slate-900">Privacy &amp; Password</div>
+                    <div class="text-[11px] text-slate-500">Manage owner password for internal edits &amp; deletions</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-slate-400">${openFolder === 'privacy' ? '▲' : '▼'}</span>
+              </button>
+              ${openFolder === 'privacy' ? `
+                <form onsubmit="changeClientOwnerPassword(event)" class="px-5 pb-5 pt-3 border-t border-slate-100 space-y-3">
+                  <p class="text-[11px] text-slate-500">This password protects Edit &amp; Delete actions inside Inventory, Sales History, and Wastage.</p>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Current Password</label>
+                    <div class="relative">
+                      <input id="cli-cur-pwd" type="password" required placeholder="Enter current password" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                      <button type="button" onclick="togglePwd('cli-cur-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">New Password</label>
+                    <div class="relative">
+                      <input id="cli-new-pwd" type="password" required placeholder="Enter new password" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                      <button type="button" onclick="togglePwd('cli-new-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Confirm New Password</label>
+                    <div class="relative">
+                      <input id="cli-cf-pwd" type="password" required placeholder="Re-enter new password" class="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-300 text-xs" />
+                      <button type="button" onclick="togglePwd('cli-cf-pwd', this)" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700" title="Show/Hide">${iconSVG('eye', 'w-4 h-4')}</button>
+                    </div>
+                  </div>
+                  <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Update Owner Password</button>
+                </form>
+              ` : ''}
+            </div>
+
+            <!-- Folder 3: Terms & Conditions (SANN TECK IT) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <button type="button" onclick="toggleSettingsFolder('terms')" class="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">${iconSVG('doc', 'w-5 h-5')}</div>
+                  <div>
+                    <div class="text-sm font-extrabold text-slate-900">Terms &amp; Conditions</div>
+                    <div class="text-[11px] text-slate-500">SANN TECK IT Multi-Tenant SaaS POS Policy &amp; Credits</div>
+                  </div>
+                </div>
+                <span class="text-xs font-bold text-slate-400">${openFolder === 'terms' ? '▲' : '▼'}</span>
+              </button>
+              ${openFolder === 'terms' ? `
+                <div class="px-5 pb-5 pt-3 border-t border-slate-100 space-y-3 text-xs text-slate-700 leading-relaxed">
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-3">
+                    ${sannLogoSVG('w-10 h-10 shrink-0')}
+                    <div>
+                      <div class="font-black text-slate-900">SANN TECK IT — Multi-Tenant SaaS POS</div>
+                      <div class="text-[11px] text-slate-600"><b>Provider:</b> SANN TECK IT &nbsp;|&nbsp; <b>Founder:</b> Sahadat Hossen Saadat (Owner, SANN TECK IT)</div>
+                    </div>
+                  </div>
+                  <ol class="list-decimal pl-5 space-y-1.5 text-[11px] text-slate-600">
+                    <li><b>Service License:</b> Access to this Multi-Tenant SaaS POS &amp; Inventory platform is licensed exclusively to authorized active subscribers of SANN TECK IT.</li>
+                    <li><b>Subscription &amp; Billing:</b> Monthly subscription fees must be cleared on or before the 5th of each month to keep your shop workspace active without interruption.</li>
+                    <li><b>Data Privacy &amp; Security:</b> Your shop's sales, inventory, and customer records belong solely to your business. Internal edits and deletions are protected by your private owner password.</li>
+                    <li><b>Support &amp; Updates:</b> Technical support, feature improvements, and maintenance are provided under your active membership plan by SANN TECK IT.</li>
+                    <li><b>Account Responsibility:</b> Clients are responsible for keeping their access code and owner password confidential.</li>
+                  </ol>
+                </div>
+              ` : ''}
+            </div>
+          </div>`;
+      }
+
+      return `
+        <header class="bg-slate-900 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div class="flex items-center gap-3">
+            ${cfg.logo ? `<img src="${cfg.logo}" class="w-9 h-9 rounded-xl object-contain bg-white p-0.5" />` : `<div class="w-9 h-9 rounded-xl bg-gradient-to-br ${cMeta.color} flex items-center justify-center">${iconSVG(cMeta.icon, 'w-5 h-5')}</div>`}
+            <div>
+              <div class="font-black text-sm">${cfg.companyName}</div>
+              <div class="text-[11px] text-slate-400">${cMeta.name} (${cMeta.bn}) • Powered by SANN TECK IT</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${[
+              ['pos', 'POS', 'pos'],
+              ['inventory', 'Inventory', 'box'],
+              ['sales', 'Sales History', 'history'],
+              ['wastage', 'Wastage', 'alert'],
+              ['settings', 'Settings', 'settings']
+            ].map(([id, label, ic]) => `
+              <button onclick="session.clientTab='${id}';render()" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${session.clientTab === id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-800'}">${iconSVG(ic, 'w-3.5 h-3.5')} ${label}</button>
+            `).join('')}
+            <button onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 flex items-center gap-1.5 ml-1">${iconSVG('logout', 'w-3.5 h-3.5')} Logout</button>
+          </div>
+        </header>
+        <main class="max-w-6xl mx-auto p-4 sm:p-6">${tabContent}</main>`;
+    }
+
+    window.onload = function () { render(); };
+  </script>
+
+  <!-- Firebase Cloud Sync Module (Real-time Multi-Device & Remote Lock) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'sann-teck-it-pos';
+    let firebaseConfig = null;
+    try {
+      firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    } catch (e) {
+      firebaseConfig = null;
+    }
+
+    let isApplyingRemote = false;
+
+    async function initCloudSync() {
+      if (!firebaseConfig) {
+        console.warn('Cloud config not provided; running in local offline mode.');
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // RULE 3: Auth before any Firestore operation
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        const user = auth.currentUser;
+        if (!user) return;
+
+        // RULE 1: Strict public artifact path
+        const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sann_pos_state', 'master');
+
+        // Push local changes to cloud
+        cloudSyncFn = async (nextState) => {
+          if (isApplyingRemote || !auth.currentUser) return;
+          try {
+            await setDoc(stateDocRef, {
+              payload: JSON.stringify(nextState),
+              updatedAt: Date.now()
+            });
+          } catch (err) {
+            console.error('Cloud save failed:', err);
+          }
+        };
+
+        // Listen for real-time updates (including instant Remote Lock)
+        onSnapshot(
+          stateDocRef,
+          (snap) => {
+            if (!snap.exists()) {
+              // Seed initial cloud state from current local state
+              setDoc(stateDocRef, {
+                payload: JSON.stringify(state),
+                updatedAt: Date.now()
+              }).catch((e) => console.error('Initial cloud seed error:', e));
+              return;
+            }
+
+            const data = snap.data();
+            if (!data || !data.payload) return;
+
+            try {
+              const remoteState = JSON.parse(data.payload);
+              isApplyingRemote = true;
+              state = remoteState;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+              // Instant Remote Lock check for currently logged-in client
+              if (session.role === 'client' && session.clientCode) {
+                const activeClient = state.clients.find(
+                  (c) => c.code.toUpperCase() === session.clientCode.toUpperCase()
+                );
+                if (!activeClient || activeClient.status !== 'active') {
+                  showToast('Account locked by Super Admin. Contact SANN TECK IT.', 'error');
+                  logout();
+                } else {
+                  render();
+                }
+              } else {
+                render();
+              }
+            } catch (parseErr) {
+              console.error('Failed to parse remote state:', parseErr);
+            } finally {
+              isApplyingRemote = false;
+            }
+          },
+          (error) => {
+            console.error('Cloud sync listener error:', error);
+          }
+        );
+      } catch (err) {
+        console.error('Firebase initialization error:', err);
+      }
+    }
+
+    initCloudSync();
+  </script>
+</body>
+</html>
