@@ -152,7 +152,34 @@
     </div>
   </div>
 
-  <!-- Client Payment History Modal (MM/DD/YYYY Calendar Date Picker) -->
+  <!-- Raw In / Raw Out Stock Movement Modal -->
+  <div id="raw-stock-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+        <h3 id="rs-title" class="text-sm font-extrabold text-slate-900">Raw In / Raw Out</h3>
+        <button onclick="closeRawStockModal()" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
+      </div>
+      <form onsubmit="submitRawStock(event)" class="space-y-3">
+        <input type="hidden" id="rs-pid" />
+        <input type="hidden" id="rs-type" />
+        <div id="rs-product-info" class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800"></div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Quantity *</label>
+          <input id="rs-qty" type="number" step="any" min="0.01" required placeholder="e.g. 10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Note / Supplier / Reason</label>
+          <input id="rs-note" placeholder="e.g. New purchase / Used internally" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeRawStockModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">Cancel</button>
+          <button id="rs-submit-btn" type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Client Payment History Modal -->
   <div id="history-modal" class="fixed inset-0 z-40 hidden modal-backdrop flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -236,7 +263,7 @@
         <h3 class="text-sm font-extrabold text-rose-700">Cancel Sale / Order</h3>
         <button onclick="closeCancelSaleModal()" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500">✕</button>
       </div>
-      <p class="text-xs text-slate-500">Select or write the reason for cancelling this sale. Stock will be restored automatically.</p>
+      <p class="text-xs text-slate-500">Select or write the reason for cancelling this sale. Product stock will be restored automatically.</p>
       <input type="hidden" id="cs-sale-id" />
       <select id="cs-reason-preset" onchange="const r=document.getElementById('cs-reason-text'); if(this.value) r.value=this.value;" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500">
         <option value="">-- Select Preset Reason (Optional) --</option>
@@ -254,7 +281,7 @@
     </div>
   </div>
 
-  <!-- Universal Action Reason Modal (For Inventory Delete & Wastage Delete) -->
+  <!-- Universal Action Reason Modal (For Client Delete, Inventory Delete & Wastage Delete) -->
   <div id="action-reason-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -265,10 +292,10 @@
       <select id="ar-preset" onchange="const r=document.getElementById('ar-text'); if(this.value) r.value=this.value;" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold outline-none focus:ring-2 focus:ring-rose-500">
         <option value="">-- Select Preset Reason (Optional) --</option>
         <option value="Wrong entry / mistake">Wrong entry / mistake</option>
-        <option value="Expired / damaged stock">Expired / damaged stock</option>
+        <option value="Client closed business / discontinued">Client closed business / discontinued</option>
+        <option value="Non-payment / subscription ended">Non-payment / subscription ended</option>
         <option value="Duplicate record">Duplicate record</option>
-        <option value="Discontinued item">Discontinued item</option>
-        <option value="Adjusted after physical count">Adjusted after physical count</option>
+        <option value="Expired / damaged stock">Expired / damaged stock</option>
       </select>
       <textarea id="ar-text" rows="2" required placeholder="Write reason (required)..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-rose-500"></textarea>
       <div class="flex justify-end gap-2 pt-2">
@@ -329,22 +356,82 @@
 
   <script>
     // =========================================================================
-    // SANN TECK IT — MULTI-TENANT SAAS POS & INVENTORY (CLOUD SYNC ENABLED)
+    // SANN TECK IT — MULTI-TENANT SAAS POS & INVENTORY (STABLE CLOUD SYNC)
     // =========================================================================
     const STORAGE_KEY = 'sann_teck_it_pos_v3';
+    const PROFILE_STORAGE_KEY = 'sann_teck_it_profiles_v1';
     const DEVICE_KEY = 'sann_teck_it_device_id';
+    const PROFILE_FIELDS = ['companyName', 'phone', 'address', 'tin', 'bin', 'footer', 'logo', 'method', 'profileUpdatedAt'];
+
+    function loadLocalProfiles() {
+      try {
+        const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    let profileLocks = loadLocalProfiles();
+    let cloudProfileSyncFn = null;
+
+    function extractProfileData(cfg) {
+      const data = {};
+      if (!cfg) return data;
+      PROFILE_FIELDS.forEach((f) => {
+        if (cfg[f] !== undefined) data[f] = cfg[f];
+      });
+      return data;
+    }
+
+    function mergeProtectedProfilesIntoState(targetState) {
+      if (!targetState || !targetState.corners) return;
+      Object.keys(CORNERS).forEach((cornerKey) => {
+        const cornerObj = targetState.corners[cornerKey];
+        if (!cornerObj || !cornerObj.settings) return;
+        const locked = profileLocks[cornerKey];
+        if (!locked) return;
+        const lockedTs = Number(locked.profileUpdatedAt || 0);
+        const targetTs = Number(cornerObj.settings.profileUpdatedAt || 0);
+        if (lockedTs >= targetTs) {
+          PROFILE_FIELDS.forEach((f) => {
+            if (locked[f] !== undefined) cornerObj.settings[f] = locked[f];
+          });
+        }
+      });
+    }
+
+    function saveCornerProfile(cornerKey) {
+      const cornerObj = state.corners?.[cornerKey];
+      if (!cornerObj || !cornerObj.settings) return;
+      const now = Date.now();
+      cornerObj.settings.profileUpdatedAt = now;
+      const profilePayload = extractProfileData(cornerObj.settings);
+      profileLocks[cornerKey] = profilePayload;
+      try {
+        localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profileLocks));
+      } catch (e) {
+        showToast('Profile storage full! Try a smaller logo image.', 'error');
+      }
+      if (typeof cloudProfileSyncFn === 'function') {
+        cloudProfileSyncFn(cornerKey, profilePayload);
+      }
+    }
 
     function getDeviceId() {
-      let id = localStorage.getItem(DEVICE_KEY);
-      if (!id) {
-        id = 'DEV-' + Math.random().toString(36).substring(2, 8).toUpperCase() + '-' + Date.now().toString(36).toUpperCase().slice(-4);
-        localStorage.setItem(DEVICE_KEY, id);
+      try {
+        let id = localStorage.getItem(DEVICE_KEY);
+        if (!id) {
+          id = 'DEV-' + Math.random().toString(36).substring(2, 8).toUpperCase() + '-' + Date.now().toString(36).toUpperCase().slice(-4);
+          localStorage.setItem(DEVICE_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return 'DEV-' + Date.now().toString(36).toUpperCase();
       }
-      return id;
     }
     const CURRENT_DEVICE_ID = getDeviceId();
 
-    // Clean, transparent SVG brand mark for SANN TECK IT
     function sannLogoSVG(cls = 'w-10 h-10') {
       return `
         <svg class="${cls}" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -364,7 +451,6 @@
         </svg>`;
     }
 
-    // Crisp corporate SVG icons (no emojis)
     function iconSVG(name, cls = 'w-4 h-4') {
       const icons = {
         restaurant: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 002-2V2M7 2v20M21 15V2v0a5 5 0 00-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/></svg>`,
@@ -387,6 +473,7 @@
         pos: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h12M6 12h4M14 12h4M6 16h12"/></svg>`,
         box: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>`,
         alert: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg>`,
+        wrench: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>`,
         eye: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
         eyeOff: `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
       };
@@ -453,37 +540,44 @@
       return `${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
     }
 
+    function ensureCornerArrays(cornerObj) {
+      if (!cornerObj) return;
+      if (!Array.isArray(cornerObj.products)) cornerObj.products = [];
+      if (!Array.isArray(cornerObj.wastage)) cornerObj.wastage = [];
+      if (!Array.isArray(cornerObj.sales)) cornerObj.sales = [];
+      if (!Array.isArray(cornerObj.stockLogs)) cornerObj.stockLogs = [];
+      if (!Array.isArray(cornerObj.deletedProducts)) cornerObj.deletedProducts = [];
+      if (!cornerObj.settings) {
+        cornerObj.settings = { companyName: 'SANN Shop', phone: '', address: '', footer: 'Thank You!', logo: '', ownerPwd: '1234', method: 'FIFO' };
+      }
+    }
+
     function defaultState() {
-      const today = new Date().toISOString().slice(0, 10);
       return {
+        _updatedAt: Date.now(),
         adminPin: 'admin123',
-        clients: [
-          { id: 'c1', shopName: 'Spice Garden', owner: 'Kamrul Hasan', phone: '01711-000111', corner: 'restaurant', code: 'REST101', tier: 'Premium', fee: 1500, setupFee: 5000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 6500 }] },
-          { id: 'c2', shopName: 'Daily Needs Mart', owner: 'Rafiq Islam', phone: '01811-000222', corner: 'grocery', code: 'GROC101', tier: 'Silver', fee: 1200, setupFee: 4000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 5200 }] },
-          { id: 'c3', shopName: 'Tech Valley PC', owner: 'Tanvir Ahmed', phone: '01911-000333', corner: 'computer', code: 'COMP101', tier: 'Platinum', fee: 2000, setupFee: 8000, posFee: 12000, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 22000 }] },
-          { id: 'c4', shopName: 'Glow Beauty', owner: 'Farhana Akter', phone: '01611-000444', corner: 'cosmetics', code: 'COSM101', tier: 'Premium', fee: 1500, setupFee: 5000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 6500 }] },
-          { id: 'c5', shopName: 'Urban Men Showroom', owner: 'Sajib Mia', phone: '01511-000555', corner: 'showroom', code: 'SHOW101', tier: 'Premium', fee: 1800, setupFee: 6000, posFee: 0, status: 'active', payments: [{ date: today, label: formatMonthYear(today), amount: 7800 }] }
-        ],
+        clients: [],
+        deletedClients: [],
         corners: {
           restaurant: {
             settings: { companyName: CORNERS.restaurant.defaultCompany, phone: CORNERS.restaurant.defaultPhone, address: CORNERS.restaurant.defaultAddress, footer: 'Thank You! Please Come Again.', logo: '', ownerPwd: '1234', method: 'FIFO' },
-            products: [], wastage: [], sales: []
+            products: [], wastage: [], sales: [], stockLogs: []
           },
           grocery: {
             settings: { companyName: CORNERS.grocery.defaultCompany, phone: CORNERS.grocery.defaultPhone, address: CORNERS.grocery.defaultAddress, footer: 'Thank You! Fresh Goods Guaranteed.', logo: '', ownerPwd: '1234', method: 'FIFO' },
-            products: [], wastage: [], sales: []
+            products: [], wastage: [], sales: [], stockLogs: []
           },
           computer: {
             settings: { companyName: CORNERS.computer.defaultCompany, phone: CORNERS.computer.defaultPhone, address: CORNERS.computer.defaultAddress, footer: 'Warranty as per official policy.', logo: '', ownerPwd: '1234', method: 'LIFO' },
-            products: [], wastage: [], sales: []
+            products: [], wastage: [], sales: [], stockLogs: []
           },
           cosmetics: {
             settings: { companyName: CORNERS.cosmetics.defaultCompany, phone: CORNERS.cosmetics.defaultPhone, address: CORNERS.cosmetics.defaultAddress, footer: 'Thank You for Shopping With Us!', logo: '', ownerPwd: '1234', method: 'FIFO' },
-            products: [], wastage: [], sales: []
+            products: [], wastage: [], sales: [], stockLogs: []
           },
           showroom: {
             settings: { companyName: CORNERS.showroom.defaultCompany, phone: CORNERS.showroom.defaultPhone, address: CORNERS.showroom.defaultAddress, footer: 'Thank You! Exchange valid within 7 days with invoice.', logo: '', ownerPwd: '1234', method: 'FIFO' },
-            products: [], wastage: [], sales: []
+            products: [], wastage: [], sales: [], stockLogs: []
           }
         }
       };
@@ -494,12 +588,17 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed.corners && !parsed.corners.showroom) {
-            parsed.corners.showroom = {
-              settings: { companyName: CORNERS.showroom.defaultCompany, phone: CORNERS.showroom.defaultPhone, address: CORNERS.showroom.defaultAddress, footer: 'Thank You! Exchange valid within 7 days with invoice.', logo: '', ownerPwd: '1234', method: 'FIFO' },
-              products: [], wastage: [], sales: []
-            };
+          if (parsed.corners) {
+            if (!parsed.corners.showroom) {
+              parsed.corners.showroom = {
+                settings: { companyName: CORNERS.showroom.defaultCompany, phone: CORNERS.showroom.defaultPhone, address: CORNERS.showroom.defaultAddress, footer: 'Thank You! Exchange valid within 7 days with invoice.', logo: '', ownerPwd: '1234', method: 'FIFO' },
+                products: [], wastage: [], sales: [], stockLogs: []
+              };
+            }
+            Object.values(parsed.corners).forEach(ensureCornerArrays);
           }
+          if (!Array.isArray(parsed.deletedClients)) parsed.deletedClients = [];
+          if (!parsed._updatedAt) parsed._updatedAt = 0;
           return parsed;
         }
       } catch (e) {}
@@ -508,20 +607,28 @@
 
     let state = loadState();
     let cloudSyncFn = null;
+    let lastLocalSaveTs = state._updatedAt || 0;
+
     function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      state._updatedAt = Date.now();
+      lastLocalSaveTs = state._updatedAt;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage full! Try using a smaller logo image.', 'error');
+      }
       if (typeof cloudSyncFn === 'function') cloudSyncFn(state);
     }
 
     let session = {
-      role: null, // 'admin' | 'client'
+      role: null,
       adminTab: 'dashboard',
       activeCorner: null,
       clientTab: 'pos',
       clientCode: null,
       cart: [],
       cartDiscount: 0,
-      cartDiscountType: 'flat', // 'flat' | 'pct'
+      cartDiscountType: 'flat',
       cartDiscountReason: '',
       cartVatPct: 0,
       editingProductId: null,
@@ -534,6 +641,7 @@
 
     let pwdCallback = null;
     let actionReasonCallback = null;
+    let bgAnimFrameId = null;
 
     function openActionReasonModal(title, subtitle, cb) {
       actionReasonCallback = cb;
@@ -581,7 +689,6 @@
       if (!client) return showToast('Access Code not found!', 'error');
       if (client.status !== 'active') return showToast('Account is locked. Contact SANN TECK IT.', 'error');
 
-      // First-Time Device Activation & Privacy Lock
       if (!client.deviceId) {
         client.deviceId = CURRENT_DEVICE_ID;
         client.activatedAt = new Date().toISOString();
@@ -593,6 +700,7 @@
 
       session.role = 'client';
       session.activeCorner = client.corner;
+      ensureCornerArrays(state.corners[session.activeCorner]);
       session.clientCode = client.code;
       session.clientTab = 'pos';
       session.cart = [];
@@ -651,12 +759,17 @@
     function saveClient(e) {
       e.preventDefault();
       const id = document.getElementById('cm-id').value;
+      const code = document.getElementById('cm-code').value.trim().toUpperCase();
+      const duplicate = state.clients.find(x => x.code.toUpperCase() === code && x.id !== id);
+      if (duplicate) {
+        return showToast(`Access Code "${code}" is already used by ${duplicate.shopName}!`, 'error');
+      }
       const obj = {
         shopName: document.getElementById('cm-shop').value.trim(),
         owner: document.getElementById('cm-owner').value.trim(),
         phone: document.getElementById('cm-phone').value.trim(),
         corner: document.getElementById('cm-corner').value,
-        code: document.getElementById('cm-code').value.trim().toUpperCase(),
+        code,
         tier: document.getElementById('cm-tier').value,
         fee: Number(document.getElementById('cm-fee').value || 0),
         setupFee: Number(document.getElementById('cm-setup').value || 0),
@@ -696,11 +809,26 @@
       render();
     }
 
+    // Updated: Safe Delete Client with confirmation & required reason modal
     function deleteClient(id) {
-      state.clients = state.clients.filter(x => x.id !== id);
-      saveState();
-      showToast('Client deleted.');
-      render();
+      const c = state.clients.find(x => x.id === id);
+      if (!c) return;
+      openActionReasonModal(
+        'Confirm Delete Client',
+        `Are you sure you want to delete "${c.shopName}" (${c.code})? Enter a proper reason below to confirm.`,
+        (reason) => {
+          state.deletedClients = state.deletedClients || [];
+          state.deletedClients.unshift({
+            ...c,
+            deleteReason: reason,
+            deletedAt: new Date().toLocaleString('en-US')
+          });
+          state.clients = state.clients.filter(x => x.id !== id);
+          saveState();
+          showToast(`Client "${c.shopName}" deleted & reason logged.`);
+          render();
+        }
+      );
     }
 
     // ---- ADMIN DASHBOARD DRILL-DOWN POPUPS ----
@@ -765,41 +893,93 @@
         const totalPos = state.clients.reduce((s, c) => s + (c.posFee || 0), 0);
         const collected = state.clients.reduce((s, c) => s + (c.payments || []).reduce((ps, p) => ps + (p.amount || 0), 0), 0);
 
-        titleEl.textContent = 'Monthly Revenue Structure';
-        subEl.textContent = 'Breakdown by Corner, Membership Tier & Total Collections';
+        // Preserve revenue from deleted / former clients so historical income is never lost
+        const deletedList = state.deletedClients || [];
+        const deletedCollected = deletedList.reduce((s, c) => s + (c.payments || []).reduce((ps, p) => ps + (p.amount || 0), 0), 0);
+        const lifetimeCollected = collected + deletedCollected;
 
+        // Monthly revenue breakdown across ALL clients (Active + Deleted)
+        const monthMap = {};
+        const addPaymentsToMonthMap = (list, isDeleted) => {
+          list.forEach(c => {
+            (c.payments || []).forEach(p => {
+              const label = p.label || formatMonthYear(p.date) || 'Unknown';
+              if (!monthMap[label]) monthMap[label] = { active: 0, deleted: 0, total: 0, count: 0 };
+              const amt = Number(p.amount || 0);
+              if (isDeleted) monthMap[label].deleted += amt;
+              else monthMap[label].active += amt;
+              monthMap[label].total += amt;
+              monthMap[label].count += 1;
+            });
+          });
+        };
+        addPaymentsToMonthMap(state.clients, false);
+        addPaymentsToMonthMap(deletedList, true);
+        const monthRows = Object.entries(monthMap).sort((a, b) => b[0].localeCompare(a[0])).map(([m, d]) => `
+          <tr class="border-b border-slate-100">
+            <td class="px-3 py-2 font-bold text-slate-800">${m}</td>
+            <td class="px-3 py-2 text-right font-semibold text-emerald-700">${money(d.active)}</td>
+            <td class="px-3 py-2 text-right font-semibold text-rose-600">${money(d.deleted)}</td>
+            <td class="px-3 py-2 text-right font-black text-slate-900">${money(d.total)}</td>
+          </tr>`).join('');
+
+        // Define Revenue breakdown by Business Corner
         const byCorner = Object.values(CORNERS).map(corner => {
           const list = active.filter(c => c.corner === corner.id);
-          const sum = list.reduce((s, c) => s + (c.fee || 0), 0);
+          const sum = list.reduce((s, c) => s + Number(c.fee || 0), 0);
           const pct = mrr > 0 ? Math.round((sum / mrr) * 100) : 0;
           return `
             <div class="space-y-1">
-              <div class="flex justify-between items-center text-xs">
-                <span class="font-bold text-slate-800">${corner.name} <span class="text-[10px] font-medium text-slate-400">(${list.length} active)</span></span>
-                <span class="font-black text-indigo-700">${money(sum)} <span class="text-[10px] text-slate-400">(${pct}%)</span></span>
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-700">${corner.name} <span class="text-slate-400 font-normal">(${list.length} active)</span></span>
+                <span class="font-black text-slate-900">${money(sum)} <span class="text-slate-400 font-semibold">(${pct}%)</span></span>
               </div>
               <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div class="h-full bg-gradient-to-r ${corner.color} rounded-full" style="width: ${pct}%"></div>
+                <div class="h-full bg-gradient-to-r ${corner.color}" style="width:${pct}%"></div>
               </div>
             </div>`;
         }).join('');
 
-        const tiers = ['Silver', 'Premium', 'Platinum'].map(t => {
-          const list = active.filter(c => (c.tier || 'Premium') === t);
-          const sum = list.reduce((s, c) => s + (c.fee || 0), 0);
-          return `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <div class="text-[11px] font-bold text-slate-500">${t} Member</div>
-            <div class="text-sm font-black text-slate-900 mt-0.5">${money(sum)}<span class="text-[10px] font-normal text-slate-400">/mo</span></div>
-            <div class="text-[10px] text-slate-500">${list.length} client(s)</div>
-          </div>`;
+        // Define Revenue breakdown by Membership Tier
+        const tiers = ['Silver', 'Premium', 'Platinum'].map(tier => {
+          const list = active.filter(c => (c.tier || 'Premium') === tier);
+          const sum = list.reduce((s, c) => s + Number(c.fee || 0), 0);
+          return `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500">${tier}</div>
+              <div class="text-sm font-black text-slate-900 mt-0.5">${money(sum)}</div>
+              <div class="text-[10px] text-slate-500">${list.length} active</div>
+            </div>`;
         }).join('');
 
+        titleEl.textContent = 'Monthly Revenue Structure';
+        subEl.textContent = 'Breakdown by Corner, Membership Tier, Month & Lifetime Collections (Incl. Deleted Clients)';
         bodyEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">Deleted client revenue is preserved permanently</span>
+            <button type="button" onclick="exportRevenueCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Revenue Excel (.csv)</button>
+          </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200"><div class="text-[10px] font-semibold text-indigo-700">Est. Monthly (MRR)</div><div class="text-base font-black text-indigo-900 mt-0.5">${money(mrr)}</div></div>
-            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[10px] font-semibold text-emerald-700">Total Collected</div><div class="text-base font-black text-emerald-900 mt-0.5">${money(collected)}</div></div>
-            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200"><div class="text-[10px] font-semibold text-sky-700">Setup Fees</div><div class="text-base font-black text-sky-900 mt-0.5">${money(totalSetup)}</div></div>
-            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="text-[10px] font-semibold text-amber-700">POS Hardware</div><div class="text-base font-black text-amber-900 mt-0.5">${money(totalPos)}</div></div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><div class="text-[10px] font-semibold text-emerald-700">Active Collected</div><div class="text-base font-black text-emerald-900 mt-0.5">${money(collected)}</div></div>
+            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200"><div class="text-[10px] font-semibold text-rose-700">From Deleted Clients</div><div class="text-base font-black text-rose-900 mt-0.5">${money(deletedCollected)}</div></div>
+            <div class="p-3 rounded-xl bg-slate-900 text-white border border-slate-800"><div class="text-[10px] font-semibold text-sky-300">Lifetime Collected</div><div class="text-base font-black text-white mt-0.5">${money(lifetimeCollected)}</div></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200"><div class="text-[10px] font-semibold text-sky-700">Setup Fees (Active)</div><div class="text-sm font-black text-sky-900 mt-0.5">${money(totalSetup)}</div></div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200"><div class="text-[10px] font-semibold text-amber-700">POS Hardware (Active)</div><div class="text-sm font-black text-amber-900 mt-0.5">${money(totalPos)}</div></div>
+          </div>
+          <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
+            <div class="text-xs font-extrabold text-slate-900">Month-by-Month Revenue Summary (Active + Deleted)</div>
+            ${monthRows ? `
+              <div class="overflow-x-auto rounded-lg border border-slate-200">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr><th class="px-3 py-2">Month (MM-YYYY)</th><th class="px-3 py-2 text-right">Active</th><th class="px-3 py-2 text-right">Deleted</th><th class="px-3 py-2 text-right">Total</th></tr>
+                  </thead>
+                  <tbody>${monthRows}</tbody>
+                </table>
+              </div>` : `<div class="text-slate-400 text-center py-3">No payments recorded yet.</div>`}
           </div>
           <div class="p-4 rounded-xl bg-white border border-slate-200 space-y-3">
             <div class="text-xs font-extrabold text-slate-900">Revenue by Business Corner</div>
@@ -819,6 +999,7 @@
 
       document.getElementById('dash-modal').classList.remove('hidden');
     }
+
     function openClientHistoryModal(id) {
       session.historyClientId = id;
       const c = state.clients.find(x => x.id === id);
@@ -944,7 +1125,11 @@
       const rows = (r.items || []).map((it, i) => `
         <tr class="border-b border-slate-200">
           <td class="py-2.5 px-3 text-slate-500">${i + 1}</td>
-          <td class="py-2.5 px-3 font-semibold text-slate-800">${it.name}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">
+            ${it.isService ? `<span class="inline-block px-1.5 py-0.5 mr-1 rounded bg-cyan-100 text-cyan-800 text-[9px] font-bold uppercase">Service</span>` : ''}
+            ${it.name}
+            ${it.serviceDiscount > 0 ? `<div class="text-[10px] text-emerald-700 font-medium">Service Charge: ${money(it.originalPrice || (it.price + it.serviceDiscount))} | Discount: -${money(it.serviceDiscount)}</div>` : ''}
+          </td>
           <td class="py-2.5 px-3 text-center">${it.qty}${it.unit ? ' ' + it.unit : ''}</td>
           <td class="py-2.5 px-3 text-right">${money(it.price)}</td>
           <td class="py-2.5 px-3 text-right font-bold text-slate-900">${money(it.qty * it.price)}</td>
@@ -1037,29 +1222,60 @@
       a.click();
     }
 
-    // ---- CLIENT POS / INVENTORY / WASTAGE / SALES ----
+    // ---- CLIENT POS (PRODUCTS + SERVICES) ----
     function addToCart(pid) {
       const p = state.corners[session.activeCorner].products.find(x => x.id === pid);
       if (!p || p.stock <= 0) return showToast('Out of stock!', 'error');
-      const existing = session.cart.find(i => i.id === pid);
+      const existing = session.cart.find(i => i.id === pid && !i.isService);
       if (existing) {
         if (existing.qty >= p.stock) return showToast('Maximum available stock reached.', 'error');
         existing.qty++;
       } else {
-        session.cart.push({ id: p.id, name: p.name, price: p.price, unit: p.unit || 'Pcs', qty: 1 });
+        session.cart.push({ id: p.id, name: p.name, price: p.price, unit: p.unit || 'Pcs', qty: 1, isService: false });
       }
       render();
     }
+
+    function addServiceToCart(e) {
+      e.preventDefault();
+      const name = document.getElementById('srv-name').value.trim();
+      const charge = Math.max(0, Number(document.getElementById('srv-charge').value || 0));
+      const disc = Math.max(0, Number(document.getElementById('srv-discount').value || 0));
+      if (!name || charge <= 0) return showToast('Enter valid service name and charge!', 'error');
+      const appliedDisc = Math.min(charge, disc);
+      const netPrice = Math.max(0, charge - appliedDisc);
+      session.cart.push({
+        id: 'srv_' + Date.now(),
+        name,
+        price: netPrice,
+        originalPrice: charge,
+        serviceDiscount: appliedDisc,
+        unit: 'Service',
+        qty: 1,
+        isService: true
+      });
+      showToast(`Service "${name}" added to bill!`);
+      e.target.reset();
+      render();
+    }
+
     function updateCartQty(pid, delta) {
       const idx = session.cart.findIndex(i => i.id === pid);
       if (idx === -1) return;
-      const p = state.corners[session.activeCorner].products.find(x => x.id === pid);
-      const next = session.cart[idx].qty + delta;
-      if (next <= 0) session.cart.splice(idx, 1);
-      else if (p && next <= p.stock) session.cart[idx].qty = next;
-      else showToast('Maximum stock reached.', 'error');
+      const item = session.cart[idx];
+      const next = item.qty + delta;
+      if (next <= 0) {
+        session.cart.splice(idx, 1);
+      } else if (item.isService) {
+        item.qty = next;
+      } else {
+        const p = state.corners[session.activeCorner].products.find(x => x.id === pid);
+        if (p && next <= p.stock) item.qty = next;
+        else showToast('Maximum stock reached.', 'error');
+      }
       render();
     }
+
     function completeSale() {
       if (!session.cart.length) return showToast('Cart is empty!', 'error');
       const cData = state.corners[session.activeCorner];
@@ -1074,10 +1290,14 @@
       const taxable = Math.max(0, subtotal - discount);
       const vatAmount = +(taxable * (vatPct / 100)).toFixed(2);
       const total = +(taxable + vatAmount).toFixed(2);
+
       session.cart.forEach(item => {
-        const p = cData.products.find(x => x.id === item.id);
-        if (p) p.stock = Math.max(0, +(p.stock - item.qty).toFixed(3));
+        if (!item.isService) {
+          const p = cData.products.find(x => x.id === item.id);
+          if (p) p.stock = Math.max(0, +(p.stock - item.qty).toFixed(3));
+        }
       });
+
       const sale = {
         id: 's_' + Date.now(),
         invoiceNo: `${session.activeCorner.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -1102,19 +1322,27 @@
       session.cartDiscountReason = '';
       session.cartVatPct = 0;
       saveState();
-      showToast('Sale completed!');
-      openReceiptModal(sale);
+      showToast('Sale / Service bill completed!');
+      openReceiptModalById(sale.id);
       render();
     }
 
-    function openReceiptModal(sale) {
+    function openReceiptModalById(saleId) {
+      const sale = state.corners[session.activeCorner]?.sales.find(s => s.id === saleId);
+      if (!sale) return;
       const cfg = state.corners[session.activeCorner].settings;
       const subtotal = sale.subtotal !== undefined ? sale.subtotal : sale.items.reduce((s, i) => s + i.qty * i.price, 0);
       const discount = Number(sale.discount || 0);
       const vatPct = Number(sale.vatPct || 0);
       const vatAmount = sale.vatAmount !== undefined ? sale.vatAmount : +((Math.max(0, subtotal - discount) * (vatPct / 100)).toFixed(2));
       const rows = sale.items.map(i => `
-        <div class="flex justify-between"><span>${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}</span><span>${money(i.qty * i.price)}</span></div>
+        <div class="space-y-0.5">
+          <div class="flex justify-between">
+            <span>${i.isService ? '[SRV] ' : ''}${i.name} x${i.qty}${i.unit ? ' ' + i.unit : ''}</span>
+            <span>${money(i.qty * i.price)}</span>
+          </div>
+          ${i.serviceDiscount > 0 ? `<div class="text-[9px] text-slate-500 pl-2">Charge: ${money(i.originalPrice)} | Disc: -${money(i.serviceDiscount)}</div>` : ''}
+        </div>
       `).join('');
       document.getElementById('receipt-body').innerHTML = `
         <div class="text-center border-b border-dashed border-slate-400 pb-2">
@@ -1143,9 +1371,11 @@
     }
     function closeReceiptModal() { document.getElementById('receipt-modal').classList.add('hidden'); }
 
+    // ---- INVENTORY & RAW IN / RAW OUT ----
     function addProduct(e) {
       e.preventDefault();
       const cData = state.corners[session.activeCorner];
+      ensureCornerArrays(cData);
       const obj = {
         name: document.getElementById('inv-name').value.trim(),
         sku: document.getElementById('inv-sku').value.trim() || 'SKU-' + Math.floor(100 + Math.random() * 899),
@@ -1161,10 +1391,73 @@
         session.editingProductId = null;
         showToast('Product updated!');
       } else {
-        cData.products.push({ id: 'p_' + Date.now(), ...obj });
+        const newProd = { id: 'p_' + Date.now(), ...obj };
+        cData.products.unshift(newProd);
+        if (newProd.stock > 0) {
+          cData.stockLogs.unshift({
+            id: 'sl_' + Date.now(),
+            date: new Date().toLocaleString('en-US'),
+            productId: newProd.id,
+            name: newProd.name,
+            type: 'RAW_IN',
+            qty: newProd.stock,
+            unit: newProd.unit,
+            note: 'Initial Stock In'
+          });
+        }
         showToast('Product added to inventory!');
       }
       saveState();
+      render();
+    }
+
+    function openRawStockModal(pid, type) {
+      const cData = state.corners[session.activeCorner];
+      const p = cData.products.find(x => x.id === pid);
+      if (!p) return;
+      document.getElementById('rs-pid').value = pid;
+      document.getElementById('rs-type').value = type;
+      document.getElementById('rs-title').textContent = type === 'RAW_IN' ? 'Raw In (Stock In)' : 'Raw Out (Stock Out)';
+      document.getElementById('rs-product-info').textContent = `${p.name} — Current Stock: ${p.stock} ${p.unit || 'Pcs'}`;
+      document.getElementById('rs-qty').value = '';
+      document.getElementById('rs-note').value = '';
+      const btn = document.getElementById('rs-submit-btn');
+      btn.textContent = type === 'RAW_IN' ? 'Confirm Raw In' : 'Confirm Raw Out';
+      btn.className = `px-4 py-1.5 rounded-lg text-white text-xs font-bold ${type === 'RAW_IN' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-orange-600 hover:bg-orange-700'}`;
+      document.getElementById('raw-stock-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('rs-qty').focus(), 50);
+    }
+    function closeRawStockModal() { document.getElementById('raw-stock-modal').classList.add('hidden'); }
+    function submitRawStock(e) {
+      e.preventDefault();
+      const cData = state.corners[session.activeCorner];
+      ensureCornerArrays(cData);
+      const pid = document.getElementById('rs-pid').value;
+      const type = document.getElementById('rs-type').value;
+      const qty = Math.max(0, Number(document.getElementById('rs-qty').value || 0));
+      const note = document.getElementById('rs-note').value.trim() || (type === 'RAW_IN' ? 'Stock In' : 'Stock Out');
+      const p = cData.products.find(x => x.id === pid);
+      if (!p || qty <= 0) return showToast('Enter a valid quantity.', 'error');
+
+      if (type === 'RAW_OUT' && qty > p.stock) {
+        return showToast(`Insufficient stock! Available: ${p.stock} ${p.unit || 'Pcs'}`, 'error');
+      }
+
+      p.stock = type === 'RAW_IN' ? +(p.stock + qty).toFixed(3) : Math.max(0, +(p.stock - qty).toFixed(3));
+      cData.stockLogs.unshift({
+        id: 'sl_' + Date.now(),
+        date: new Date().toLocaleString('en-US'),
+        productId: p.id,
+        name: p.name,
+        type,
+        qty,
+        unit: p.unit || 'Pcs',
+        note
+      });
+
+      saveState();
+      closeRawStockModal();
+      showToast(`${type === 'RAW_IN' ? 'Raw In' : 'Raw Out'} recorded for ${p.name}!`);
       render();
     }
 
@@ -1186,14 +1479,8 @@
             if (p) {
               cData.deletedProducts = cData.deletedProducts || [];
               cData.deletedProducts.unshift({
-                id: p.id,
-                name: p.name,
-                sku: p.sku,
-                stock: p.stock,
-                unit: p.unit || 'Pcs',
-                price: p.price,
-                reason,
-                deletedAt: new Date().toLocaleString('en-US')
+                id: p.id, name: p.name, sku: p.sku, stock: p.stock, unit: p.unit || 'Pcs',
+                price: p.price, reason, deletedAt: new Date().toLocaleString('en-US')
               });
             }
             cData.products = cData.products.filter(x => x.id !== id);
@@ -1225,7 +1512,7 @@
         wrap.innerHTML = sale.items.map((it, idx) => `
           <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
             <div class="flex-1">
-              <div class="font-bold text-slate-800">${it.name}</div>
+              <div class="font-bold text-slate-800">${it.isService ? '[SRV] ' : ''}${it.name}</div>
               <div class="text-[10px] text-slate-500">${money(it.price)} / ${it.unit || 'Pcs'}</div>
             </div>
             <input type="number" step="any" min="0" value="${it.qty}" data-idx="${idx}" oninput="recalcEditSaleTotal()" class="es-qty-input w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-center font-bold" />
@@ -1234,9 +1521,7 @@
         document.getElementById('edit-sale-modal').classList.remove('hidden');
       });
     }
-    function closeEditSaleModal() {
-      document.getElementById('edit-sale-modal').classList.add('hidden');
-    }
+    function closeEditSaleModal() { document.getElementById('edit-sale-modal').classList.add('hidden'); }
     function recalcEditSaleTotal() {
       const id = document.getElementById('es-id').value;
       const sale = state.corners[session.activeCorner]?.sales.find(s => s.id === id);
@@ -1267,8 +1552,10 @@
       sale.items.forEach((it, idx) => {
         const newQty = Math.max(0, Number(inputs[idx]?.value || 0));
         const diff = newQty - it.qty;
-        const p = cData.products.find(x => x.id === it.id);
-        if (p) p.stock = Math.max(0, +(p.stock - diff).toFixed(3));
+        if (!it.isService) {
+          const p = cData.products.find(x => x.id === it.id);
+          if (p) p.stock = Math.max(0, +(p.stock - diff).toFixed(3));
+        }
         if (newQty > 0) {
           newItems.push({ ...it, qty: newQty });
           newSubtotal += newQty * it.price;
@@ -1295,9 +1582,7 @@
       closeEditSaleModal();
       render();
     }
-    function closeCancelSaleModal() {
-      document.getElementById('cancel-sale-modal').classList.add('hidden');
-    }
+    function closeCancelSaleModal() { document.getElementById('cancel-sale-modal').classList.add('hidden'); }
     function confirmCancelSale() {
       const id = document.getElementById('cs-sale-id').value;
       const reason = document.getElementById('cs-reason-text').value.trim();
@@ -1306,8 +1591,10 @@
       const sale = cData.sales.find(s => s.id === id);
       if (sale && sale.status !== 'cancelled') {
         sale.items.forEach(it => {
-          const p = cData.products.find(x => x.id === it.id);
-          if (p) p.stock = +(p.stock + it.qty).toFixed(3);
+          if (!it.isService) {
+            const p = cData.products.find(x => x.id === it.id);
+            if (p) p.stock = +(p.stock + it.qty).toFixed(3);
+          }
         });
         sale.status = 'cancelled';
         sale.cancelReason = reason;
@@ -1334,12 +1621,7 @@
           const oldP = cData.products.find(x => x.id === w.productId || x.name === w.name);
           if (oldP) oldP.stock = +(oldP.stock + w.qty).toFixed(3);
           p.stock = Math.max(0, +(p.stock - qty).toFixed(3));
-          w.productId = p.id;
-          w.name = p.name;
-          w.qty = qty;
-          w.unit = p.unit || 'Pcs';
-          w.cost = p.cost * qty;
-          w.reason = reason;
+          w.productId = p.id; w.name = p.name; w.qty = qty; w.unit = p.unit || 'Pcs'; w.cost = p.cost * qty; w.reason = reason;
         }
         session.editingWastageId = null;
         showToast('Wastage updated & stock adjusted!');
@@ -1352,16 +1634,8 @@
       render();
     }
 
-    function startEditWastage(id) {
-      requestOwnerPwd(() => {
-        session.editingWastageId = id;
-        render();
-      });
-    }
-    function cancelEditWastage() {
-      session.editingWastageId = null;
-      render();
-    }
+    function startEditWastage(id) { requestOwnerPwd(() => { session.editingWastageId = id; render(); }); }
+    function cancelEditWastage() { session.editingWastageId = null; render(); }
     function deleteWastage(id) {
       requestOwnerPwd(() => {
         openActionReasonModal(
@@ -1385,18 +1659,22 @@
       });
     }
 
+    // ---- STABLE BRANDING / LOGO / SETTINGS ----
     function saveCornerSettings(e) {
       e.preventDefault();
-      const cfg = state.corners[session.activeCorner].settings;
-      cfg.companyName = document.getElementById('set-name').value.trim() || cfg.companyName;
+      const cornerKey = session.activeCorner;
+      const cfg = state.corners[cornerKey].settings;
+      const newName = document.getElementById('set-name').value.trim();
+      if (newName) cfg.companyName = newName;
       cfg.phone = document.getElementById('set-phone').value.trim();
       cfg.address = document.getElementById('set-address').value.trim();
       cfg.tin = (document.getElementById('set-tin')?.value || '').trim();
       cfg.bin = (document.getElementById('set-bin')?.value || '').trim();
       cfg.footer = document.getElementById('set-footer').value.trim();
       cfg.method = document.getElementById('set-method').value;
+      saveCornerProfile(cornerKey);
       saveState();
-      showToast('Shop branding & receipt settings saved!');
+      showToast('Shop branding & profile permanently saved with lock!');
       render();
     }
 
@@ -1437,11 +1715,29 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
-        state.corners[session.activeCorner].settings.logo = reader.result;
-        saveState();
-        showToast('Shop logo updated!');
-        render();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 256;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const cornerKey = session.activeCorner;
+          state.corners[cornerKey].settings.logo = canvas.toDataURL('image/png', 0.85);
+          saveCornerProfile(cornerKey);
+          saveState();
+          showToast('Shop logo saved & locked!');
+          render();
+        };
+        img.onerror = () => showToast('Invalid image file!', 'error');
+        img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     }
@@ -1458,6 +1754,11 @@
       const c = state.corners[session.activeCorner];
       downloadCSV(`${session.activeCorner}_inventory.csv`, [['Name', 'SKU', 'Stock', 'Unit', 'Cost', 'Price', 'Meta'], ...c.products.map(p => [p.name, p.sku, p.stock, p.unit || 'Pcs', p.cost, p.price, p.meta])]);
     }
+    function exportRawLogsCSV() {
+      const c = state.corners[session.activeCorner];
+      ensureCornerArrays(c);
+      downloadCSV(`${session.activeCorner}_raw_in_out_logs.csv`, [['Date', 'Product', 'Type', 'Qty', 'Unit', 'Note'], ...c.stockLogs.map(l => [l.date, l.name, l.type, l.qty, l.unit || 'Pcs', l.note])]);
+    }
     function exportWastageCSV() {
       const c = state.corners[session.activeCorner];
       downloadCSV(`${session.activeCorner}_wastage.csv`, [
@@ -1472,21 +1773,37 @@
         [
           ['Invoice', 'Date', 'Customer', 'Status', 'Subtotal', 'Discount', 'Discount Type', 'Discount Reason', 'VAT %', 'VAT Amt', 'Total', 'Cancel Reason'],
           ...c.sales.map(s => [
-            s.invoiceNo,
-            s.date,
-            s.customer,
-            s.status || 'completed',
-            s.subtotal ?? s.total,
-            s.discount || 0,
-            s.discountLabel || '',
-            s.discountReason || '',
-            s.vatPct || 0,
-            s.vatAmount || 0,
-            s.total,
-            s.cancelReason || ''
+            s.invoiceNo, s.date, s.customer, s.status || 'completed', s.subtotal ?? s.total,
+            s.discount || 0, s.discountLabel || '', s.discountReason || '', s.vatPct || 0,
+            s.vatAmount || 0, s.total, s.cancelReason || ''
           ])
         ]
       );
+    }
+    function exportRevenueCSV() {
+      const rows = [
+        ['Status', 'Shop Name', 'Owner', 'Phone', 'Corner', 'Access Code', 'Tier', 'Payment Date', 'Month (MM-YYYY)', 'Amount (BDT)', 'Delete Reason']
+      ];
+      const pushClientPayments = (list, statusLabel) => {
+        (list || []).forEach(c => {
+          const payments = c.payments || [];
+          if (!payments.length) {
+            rows.push([statusLabel, c.shopName, c.owner, c.phone, c.corner, c.code, c.tier || 'Premium', '-', '-', 0, c.deleteReason || '']);
+          } else {
+            payments.forEach(p => {
+              rows.push([
+                statusLabel, c.shopName, c.owner, c.phone, c.corner, c.code,
+                c.tier || 'Premium', p.date || '-', p.label || formatMonthYear(p.date),
+                Number(p.amount || 0), c.deleteReason || ''
+              ]);
+            });
+          }
+        });
+      };
+      pushClientPayments(state.clients, 'Active');
+      pushClientPayments(state.deletedClients, 'Deleted / Former');
+      downloadCSV(`SANN_TECK_IT_Lifetime_Revenue_${new Date().toISOString().slice(0, 10)}.csv`, rows);
+      showToast('Lifetime Revenue Excel (.csv) downloaded!');
     }
     function backupJSON() {
       const a = document.createElement('a');
@@ -1497,6 +1814,10 @@
 
     // ---- RENDER ----
     function render() {
+      if (bgAnimFrameId) {
+        cancelAnimationFrame(bgAnimFrameId);
+        bgAnimFrameId = null;
+      }
       const root = document.getElementById('app');
       if (!session.role) {
         root.innerHTML = renderLogin();
@@ -1508,7 +1829,6 @@
       }
     }
 
-    // Animated 3D-style connected IT node network background for Login screen
     function initItBgCanvas() {
       const canvas = document.getElementById('it-bg-canvas');
       if (!canvas) return;
@@ -1547,7 +1867,7 @@
             }
           }
         }
-        requestAnimationFrame(draw);
+        bgAnimFrameId = requestAnimationFrame(draw);
       }
       draw();
     }
@@ -1555,7 +1875,6 @@
     function renderLogin() {
       return `
         <div class="min-h-screen relative overflow-hidden flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950">
-          <!-- Animated IT Grid & Live Particle Network -->
           <div class="absolute inset-0 it-grid-bg pointer-events-none"></div>
           <canvas id="it-bg-canvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-80"></canvas>
           <div class="absolute -top-32 -left-32 w-96 h-96 bg-sky-500/20 rounded-full blur-3xl pointer-events-none"></div>
@@ -1584,7 +1903,6 @@
               <p class="text-sm text-slate-300 leading-relaxed">
                 Unified cloud-ready POS, Inventory, Wastage, and A4 Branded Invoicing for <b>Restaurant, Grocery, Computer, Cosmetics &amp; Showroom</b>.
               </p>
-              <!-- Floating Animated Corner Badges -->
               <div class="flex flex-wrap justify-center md:justify-start gap-2 pt-2">
                 ${Object.values(CORNERS).map((c, idx) => `
                   <div class="float-3d px-2.5 py-1.5 rounded-xl bg-slate-800/80 border border-sky-400/25 flex items-center gap-1.5 text-[11px] font-semibold text-sky-100 shadow-lg" style="animation-delay: ${idx * 0.4}s">
@@ -1596,7 +1914,7 @@
             <div class="space-y-4">
               <form onsubmit="loginClient(event)" class="bg-white/95 backdrop-blur-xl rounded-2xl p-6 shadow-2xl border border-white/40 space-y-3 card-3d-hover">
                 <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('pos', 'w-4 h-4 text-indigo-600')} Client Corner Login</h2>
-                <input id="login-client-code" required placeholder="Enter Access Code" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 outline-none" />
+                <input id="login-client-code" required placeholder="Enter Access Code (e.g. COMP101)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase focus:ring-2 focus:ring-indigo-500 outline-none" />
                 <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 transition">Enter Shop Workspace</button>
               </form>
               <form onsubmit="loginAdmin(event)" class="glass-card-dark rounded-2xl p-5 space-y-3 text-white card-3d-hover">
@@ -1656,6 +1974,7 @@
             }).join('')}
           </div>`;
       } else if (session.adminTab === 'clients') {
+        const deletedList = state.deletedClients || [];
         body = `
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 class="text-lg font-extrabold text-slate-900">Client Directory</h2>
@@ -1685,7 +2004,27 @@
                   </tr>`).join('')}
               </tbody>
             </table>
-          </div>`;
+          </div>
+          ${deletedList.length ? `
+            <div class="mt-6 space-y-2">
+              <h3 class="text-sm font-extrabold text-slate-900">Deleted Clients Log (${deletedList.length})</h3>
+              <div class="bg-white rounded-2xl border border-rose-200 shadow-sm overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-rose-50 border-b border-rose-200 text-rose-900">
+                    <tr><th class="px-4 py-2.5">Shop / Owner</th><th class="px-4 py-2.5">Code</th><th class="px-4 py-2.5">Deleted At</th><th class="px-4 py-2.5">Reason</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${deletedList.map(c => `
+                      <tr class="bg-rose-50/20">
+                        <td class="px-4 py-2"><div class="font-bold text-slate-800">${c.shopName}</div><div class="text-[10px] text-slate-500">${c.owner}</div></td>
+                        <td class="px-4 py-2 font-mono text-slate-600">${c.code}</td>
+                        <td class="px-4 py-2 text-slate-500 text-[11px]">${c.deletedAt || '-'}</td>
+                        <td class="px-4 py-2 text-rose-700 font-medium">${c.deleteReason || '-'}</td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>` : ''}`;
       } else {
         body = `
           <div class="max-w-md space-y-5">
@@ -1735,6 +2074,7 @@
     function renderClient() {
       const cMeta = CORNERS[session.activeCorner];
       const cData = state.corners[session.activeCorner];
+      ensureCornerArrays(cData);
       const cfg = cData.settings;
       const ep = session.editingProductId ? cData.products.find(x => x.id === session.editingProductId) : null;
 
@@ -1750,11 +2090,12 @@
         const total = +(taxable + vatAmount).toFixed(2);
         tabContent = `
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div class="lg:col-span-8">
+            <div class="lg:col-span-8 space-y-4">
+              <!-- Products Grid -->
               ${cData.products.length ? `
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   ${cData.products.map(p => `
-                    <button onclick="addToCart('${p.id}')" class="bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 shadow-sm text-left transition flex flex-col justify-between">
+                    <button onclick="addToCart('${p.id}')" class="bg-white p-4 rounded-2xl border border-slate-200 hover:border-indigo-400 shadow-sm text-left transition flex flex-col justify-between ${p.stock <= 0 ? 'opacity-60' : ''}">
                       <div>
                         <div class="font-bold text-slate-900 text-sm">${p.name}</div>
                         <div class="text-[11px] text-slate-500 mt-0.5">${p.sku} • Stock: <b class="${p.stock > 0 ? 'text-emerald-600' : 'text-rose-600'}">${p.stock} ${p.unit || 'Pcs'}</b></div>
@@ -1762,26 +2103,43 @@
                       <div class="text-sm font-black text-indigo-600 mt-3">${money(p.price)} <span class="text-[10px] font-medium text-slate-400">/ ${p.unit || 'Pcs'}</span></div>
                     </button>`).join('')}
                 </div>` : `
-                <div class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-10 text-center space-y-3">
+                <div class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center space-y-3">
                   <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">${iconSVG('box', 'w-6 h-6')}</div>
                   <h3 class="text-sm font-extrabold text-slate-800">No Products in Inventory Yet</h3>
-                  <p class="text-xs text-slate-500 max-w-sm mx-auto">Add your shop products with price, stock &amp; measurement units in the Inventory tab to start billing.</p>
+                  <p class="text-xs text-slate-500 max-w-sm mx-auto">Add your shop products in the Inventory tab or use the Service Fee panel below to bill services.</p>
                   <button onclick="session.clientTab='inventory';render()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Go to Inventory &amp; Add Products</button>
                 </div>`}
+
+              <!-- Service Fee / Repair Charge Panel (Especially for Computer Shop) -->
+              <form onsubmit="addServiceToCart(event)" class="bg-white rounded-2xl border border-cyan-200 p-4 shadow-sm space-y-3">
+                <div class="text-xs font-extrabold text-cyan-900 flex items-center gap-1.5">
+                  ${iconSVG('wrench', 'w-4 h-4 text-cyan-600')} Add Service Income / Repair Fee to Bill
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input id="srv-name" required placeholder="Service name (e.g. Windows Setup / Servicing)" class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-cyan-500" />
+                  <input id="srv-charge" type="number" min="1" step="any" required placeholder="Service Fee (৳)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-cyan-500" />
+                  <input id="srv-discount" type="number" min="0" step="any" placeholder="Discount (৳)" class="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-cyan-500" />
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-bold">+ Add Service to Bill</button>
+              </form>
             </div>
+
             <div class="lg:col-span-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col space-y-4 h-fit">
               <div class="font-extrabold text-sm text-slate-900 flex items-center gap-2">${iconSVG('pos', 'w-4 h-4 text-indigo-600')} Current Bill</div>
               <input id="pos-customer" placeholder="${cMeta.customerPlaceholder}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500" />
               <div class="space-y-2 max-h-64 overflow-y-auto">
                 ${session.cart.length ? session.cart.map(i => `
                   <div class="flex items-center justify-between text-xs bg-slate-50 p-2 rounded-xl border border-slate-200">
-                    <div><div class="font-bold text-slate-800">${i.name}</div><div class="text-[10px] text-slate-500">${money(i.price)} / ${i.unit || 'Pcs'}</div></div>
+                    <div>
+                      <div class="font-bold text-slate-800">${i.isService ? `<span class="text-[9px] bg-cyan-100 text-cyan-800 px-1 py-0.5 rounded mr-1">SRV</span>` : ''}${i.name}</div>
+                      <div class="text-[10px] text-slate-500">${money(i.price)} / ${i.unit || 'Pcs'}</div>
+                    </div>
                     <div class="flex items-center gap-1.5">
                       <button onclick="updateCartQty('${i.id}', -1)" class="w-6 h-6 rounded-lg bg-slate-200 font-bold">-</button>
                       <span class="w-6 text-center font-bold">${i.qty}</span>
                       <button onclick="updateCartQty('${i.id}', 1)" class="w-6 h-6 rounded-lg bg-slate-200 font-bold">+</button>
                     </div>
-                  </div>`).join('') : `<p class="text-xs text-slate-400 text-center py-6">Tap a product to add to bill.</p>`}
+                  </div>`).join('') : `<p class="text-xs text-slate-400 text-center py-6">Tap a product or add a service to bill.</p>`}
               </div>
               <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
                 <div>
@@ -1792,11 +2150,11 @@
                       <option value="pct" ${discType === 'pct' ? 'selected' : ''}>%</option>
                     </select>
                   </div>
-                  <input type="number" min="0" step="any" value="${session.cartDiscount || ''}" placeholder="0" oninput="session.cartDiscount=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <input type="number" min="0" step="any" value="${session.cartDiscount || ''}" placeholder="0" onchange="session.cartDiscount=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
                 <div>
                   <label class="block text-[10px] font-semibold text-slate-500 mb-0.5">VAT / Tax (%)</label>
-                  <input type="number" min="0" step="any" value="${session.cartVatPct || ''}" placeholder="0" oninput="session.cartVatPct=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <input type="number" min="0" step="any" value="${session.cartVatPct || ''}" placeholder="0" onchange="session.cartVatPct=Math.max(0,Number(this.value||0));render()" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
                 </div>
                 ${discount > 0 ? `
                 <div class="col-span-2">
@@ -1821,7 +2179,7 @@
           </div>`;
       } else if (session.clientTab === 'inventory') {
         tabContent = `
-          <div class="space-y-4">
+          <div class="space-y-5">
             <form onsubmit="addProduct(event)" class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-2 sm:grid-cols-6 gap-2.5">
               <div class="col-span-2 sm:col-span-6 flex items-center justify-between mb-1">
                 <div class="text-xs font-bold text-slate-700">${ep ? `Editing Product: ${ep.name}` : 'Add New Product to Inventory'}</div>
@@ -1838,33 +2196,61 @@
               <input id="inv-meta" value="${ep ? (ep.meta || '') : ''}" placeholder="${cMeta.metaLabel}" class="col-span-2 sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs" />
               <button type="submit" class="col-span-2 py-2 rounded-xl ${ep ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-xs font-bold">${ep ? 'Update Product' : 'Add Product'}</button>
             </form>
-            <div class="flex justify-end"><button onclick="exportInventoryCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Excel (.csv)</button></div>
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Loss</th><th class="px-4 py-3">Reason / Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${cData.wastage.length ? cData.wastage.map(w => {
-                    const isDel = w.status === 'deleted';
-                    return `<tr class="${isDel ? 'bg-rose-50/50' : ''}">
-                      <td class="px-4 py-2.5">${w.date}</td>
-                      <td class="px-4 py-2.5 font-bold ${isDel ? 'line-through text-slate-400' : ''}">${w.name}</td>
-                      <td class="px-4 py-2.5">${w.qty} ${w.unit || 'Pcs'}</td>
-                      <td class="px-4 py-2.5 ${isDel ? 'line-through text-slate-400' : 'text-rose-600'} font-bold">${money(w.cost)}</td>
-                      <td class="px-4 py-2.5 text-slate-500">
-                        <div>${w.reason}</div>
-                        ${isDel ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5">Deleted: ${w.deleteReason || ''}</div>` : ''}
-                      </td>
-                      <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
-                        ${isDel
-                          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Deleted</span>`
-                          : `<button onclick="startEditWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>`}
-                      </td>
-                    </tr>`;
-                  }).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No wastage recorded.</td></tr>`}
-                </tbody>
-              </table>
+
+            <!-- Inventory Product List with Raw In / Raw Out -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900">Inventory Product List (${cData.products.length})</h3>
+                <button onclick="exportInventoryCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Excel (.csv)</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr><th class="px-4 py-3">Product / Meta</th><th class="px-4 py-3">SKU</th><th class="px-4 py-3">Stock</th><th class="px-4 py-3">Cost</th><th class="px-4 py-3">Sale Price</th><th class="px-4 py-3 text-right">Raw In / Out &amp; Actions</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${cData.products.length ? cData.products.map(p => `
+                      <tr>
+                        <td class="px-4 py-2.5"><div class="font-bold text-slate-900">${p.name}</div><div class="text-[10px] text-slate-500">${p.meta || '-'}</div></td>
+                        <td class="px-4 py-2.5 font-mono text-[11px] text-slate-600">${p.sku || '-'}</td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${p.stock > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${p.stock} ${p.unit || 'Pcs'}</span></td>
+                        <td class="px-4 py-2.5 text-slate-600">${money(p.cost)}</td>
+                        <td class="px-4 py-2.5 font-bold text-indigo-700">${money(p.price)}</td>
+                        <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                          <button onclick="openRawStockModal('${p.id}','RAW_IN')" class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100">+ Raw In</button>
+                          <button onclick="openRawStockModal('${p.id}','RAW_OUT')" class="px-2 py-1 rounded-lg bg-orange-50 text-orange-700 font-bold hover:bg-orange-100">- Raw Out</button>
+                          <button onclick="startEditProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button>
+                          <button onclick="deleteProduct('${p.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>
+                        </td>
+                      </tr>`).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No products in inventory yet.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Raw In / Raw Out Logs -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900">Raw In / Raw Out Stock History (${cData.stockLogs.length})</h3>
+                <button onclick="exportRawLogsCSV()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-3.5 h-3.5')} Export Logs (.csv)</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr><th class="px-4 py-2.5">Date</th><th class="px-4 py-2.5">Product</th><th class="px-4 py-2.5">Type</th><th class="px-4 py-2.5">Qty</th><th class="px-4 py-2.5">Note</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${cData.stockLogs.length ? cData.stockLogs.map(l => `
+                      <tr>
+                        <td class="px-4 py-2 text-[11px] text-slate-500">${l.date}</td>
+                        <td class="px-4 py-2 font-bold text-slate-800">${l.name}</td>
+                        <td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${l.type === 'RAW_IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-orange-100 text-orange-700'}">${l.type}</span></td>
+                        <td class="px-4 py-2 font-bold">${l.qty} ${l.unit || 'Pcs'}</td>
+                        <td class="px-4 py-2 text-slate-600">${l.note || '-'}</td>
+                      </tr>`).join('') : `<tr><td colspan="5" class="text-center py-5 text-slate-400">No Raw In / Raw Out movements yet.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>`;
       } else if (session.clientTab === 'sales') {
@@ -1896,7 +2282,7 @@
                       <td class="px-4 py-2.5 font-black ${isCancelled ? 'line-through text-slate-400' : 'text-emerald-700'}">${money(s.total)}</td>
                       <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
                         <button onclick="openClientInvoiceBySaleId('${s.id}')" class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold">Invoice</button>
-                        <button onclick='openReceiptModal(${JSON.stringify(s).replace(/'/g, "&#39;")})' class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Print</button>
+                        <button onclick="openReceiptModalById('${s.id}')" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold">Print</button>
                         ${!isCancelled ? `<button onclick="startEditSale('${s.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteSale('${s.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Cancel</button>` : ''}
                       </td>
                     </tr>`;
@@ -1920,10 +2306,27 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
               <table class="w-full text-xs text-left">
                 <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Loss</th><th class="px-4 py-3">Reason</th><th class="px-4 py-3 text-right">Actions</th></tr>
+                  <tr><th class="px-4 py-3">Date</th><th class="px-4 py-3">Item</th><th class="px-4 py-3">Qty</th><th class="px-4 py-3">Loss</th><th class="px-4 py-3">Reason / Status</th><th class="px-4 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${cData.wastage.length ? cData.wastage.map(w => `<tr><td class="px-4 py-2.5">${w.date}</td><td class="px-4 py-2.5 font-bold">${w.name}</td><td class="px-4 py-2.5">${w.qty} ${w.unit || 'Pcs'}</td><td class="px-4 py-2.5 text-rose-600 font-bold">${money(w.cost)}</td><td class="px-4 py-2.5 text-slate-500">${w.reason}</td><td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap"><button onclick="startEditWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button></td></tr>`).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No wastage recorded.</td></tr>`}
+                  ${cData.wastage.length ? cData.wastage.map(w => {
+                    const isDel = w.status === 'deleted';
+                    return `<tr class="${isDel ? 'bg-rose-50/50' : ''}">
+                      <td class="px-4 py-2.5">${w.date}</td>
+                      <td class="px-4 py-2.5 font-bold ${isDel ? 'line-through text-slate-400' : ''}">${w.name}</td>
+                      <td class="px-4 py-2.5">${w.qty} ${w.unit || 'Pcs'}</td>
+                      <td class="px-4 py-2.5 ${isDel ? 'line-through text-slate-400' : 'text-rose-600'} font-bold">${money(w.cost)}</td>
+                      <td class="px-4 py-2.5 text-slate-500">
+                        <div>${w.reason}</div>
+                        ${isDel ? `<div class="text-[10px] font-bold text-rose-600 mt-0.5">Deleted: ${w.deleteReason || ''}</div>` : ''}
+                      </td>
+                      <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                        ${isDel
+                          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">Deleted</span>`
+                          : `<button onclick="startEditWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 font-bold">Edit</button><button onclick="deleteWastage('${w.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold">Delete</button>`}
+                      </td>
+                    </tr>`;
+                  }).join('') : `<tr><td colspan="6" class="text-center py-6 text-slate-400">No wastage recorded.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -1939,7 +2342,7 @@
                   <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">${iconSVG('settings', 'w-5 h-5')}</div>
                   <div>
                     <div class="text-sm font-extrabold text-slate-900">Shop Branding &amp; Receipt Settings</div>
-                    <div class="text-[11px] text-slate-500">Logo watermark, shop name, phone, address, footer &amp; stock method</div>
+                    <div class="text-[11px] text-slate-500">Logo watermark, shop name, phone, address, footer &amp; stock method (Stable Lock Enabled)</div>
                   </div>
                 </div>
                 <span class="text-xs font-bold text-slate-400">${openFolder === 'branding' ? '▲' : '▼'}</span>
@@ -1963,7 +2366,7 @@
                     <div class="sm:col-span-2"><label class="block text-[11px] font-semibold text-slate-600 mb-1">Stock Method</label><select id="set-method" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs"><option value="FIFO" ${cfg.method === 'FIFO' ? 'selected' : ''}>FIFO (First In, First Out)</option><option value="LIFO" ${cfg.method === 'LIFO' ? 'selected' : ''}>LIFO (Last In, First Out)</option></select></div>
                   </div>
                   <p class="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                    Your uploaded <b>Logo</b> and <b>Shop Name</b> are automatically applied to all POS thermal receipts and A4 invoices (with watermark).
+                    Your uploaded <b>Logo</b> and <b>Shop Name</b> are saved with an isolated profile lock so they stay stable across cloud sync.
                   </p>
                   <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Save Branding &amp; Settings</button>
                 </form>
@@ -2083,7 +2486,7 @@
     window.onload = function () { render(); };
   </script>
 
-  <!-- Firebase Cloud Sync Module (Real-time Multi-Device & Remote Lock) -->
+  <!-- Firebase Cloud Sync Module (Real-time Multi-Device, Stable Profile Lock & Remote Lock) -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -2102,24 +2505,17 @@
       if (typeof __firebase_config !== 'undefined' && __firebase_config) {
         firebaseConfig = JSON.parse(__firebase_config);
       }
-    } catch (e) {
-      // Fallback to embedded SANN TECK IT Firebase config
-    }
+    } catch (e) {}
 
     let isApplyingRemote = false;
 
     async function initCloudSync() {
-      if (!firebaseConfig) {
-        console.warn('Cloud config not provided; running in local offline mode.');
-        return;
-      }
-
+      if (!firebaseConfig) return;
       try {
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        // RULE 3: Auth before any Firestore operation
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
         } else {
@@ -2129,31 +2525,71 @@
         const user = auth.currentUser;
         if (!user) return;
 
-        // RULE 1: Strict public artifact path
         const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sann_pos_state', 'master');
 
-        // Push local changes to cloud
+        cloudProfileSyncFn = async (cornerKey, profilePayload) => {
+          if (!auth.currentUser || !cornerKey) return;
+          try {
+            const profileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'clientProfiles', cornerKey);
+            await setDoc(profileDocRef, {
+              ...profilePayload,
+              profileUpdatedAt: Number(profilePayload.profileUpdatedAt || Date.now())
+            }, { merge: true });
+          } catch (err) {
+            console.error('Cloud profile save failed:', err);
+          }
+        };
+
+        Object.keys(CORNERS).forEach((cornerKey) => {
+          const profileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'clientProfiles', cornerKey);
+          onSnapshot(
+            profileDocRef,
+            (snap) => {
+              if (!snap.exists()) return;
+              const remoteProfile = snap.data();
+              if (!remoteProfile) return;
+              const remoteTs = Number(remoteProfile.profileUpdatedAt || 0);
+              const localLockedTs = Number(profileLocks[cornerKey]?.profileUpdatedAt || 0);
+              if (remoteTs < localLockedTs) return;
+
+              profileLocks[cornerKey] = extractProfileData(remoteProfile);
+              try { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profileLocks)); } catch (e) {}
+
+              if (state.corners?.[cornerKey]?.settings) {
+                PROFILE_FIELDS.forEach((f) => {
+                  if (remoteProfile[f] !== undefined) {
+                    state.corners[cornerKey].settings[f] = remoteProfile[f];
+                  }
+                });
+                try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+                if (session.role === 'client' && session.activeCorner === cornerKey && session.clientTab !== 'settings') {
+                  render();
+                }
+              }
+            },
+            (err) => console.error(`Profile sync error (${cornerKey}):`, err)
+          );
+        });
+
         cloudSyncFn = async (nextState) => {
           if (isApplyingRemote || !auth.currentUser) return;
           try {
             await setDoc(stateDocRef, {
               payload: JSON.stringify(nextState),
-              updatedAt: Date.now()
+              updatedAt: nextState._updatedAt || Date.now()
             });
           } catch (err) {
             console.error('Cloud save failed:', err);
           }
         };
 
-        // Listen for real-time updates (including instant Remote Lock)
         onSnapshot(
           stateDocRef,
           (snap) => {
             if (!snap.exists()) {
-              // Seed initial cloud state from current local state
               setDoc(stateDocRef, {
                 payload: JSON.stringify(state),
-                updatedAt: Date.now()
+                updatedAt: state._updatedAt || Date.now()
               }).catch((e) => console.error('Initial cloud seed error:', e));
               return;
             }
@@ -2161,13 +2597,20 @@
             const data = snap.data();
             if (!data || !data.payload) return;
 
+            const remoteUpdatedAt = Number(data.updatedAt || 0);
+            if (remoteUpdatedAt < lastLocalSaveTs) return;
+
             try {
               const remoteState = JSON.parse(data.payload);
+              if (remoteState.corners) {
+                Object.values(remoteState.corners).forEach(ensureCornerArrays);
+                mergeProtectedProfilesIntoState(remoteState);
+              }
               isApplyingRemote = true;
               state = remoteState;
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              if (!state._updatedAt) state._updatedAt = remoteUpdatedAt;
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 
-              // Instant Remote Lock check for currently logged-in client
               if (session.role === 'client' && session.clientCode) {
                 const activeClient = state.clients.find(
                   (c) => c.code.toUpperCase() === session.clientCode.toUpperCase()
@@ -2175,7 +2618,8 @@
                 if (!activeClient || activeClient.status !== 'active') {
                   showToast('Account locked by Super Admin. Contact SANN TECK IT.', 'error');
                   logout();
-                } else {
+                } else if (session.clientTab !== 'settings') {
+                  // Prevent background cloud sync from overwriting unsaved settings inputs
                   render();
                 }
               } else {
@@ -2187,9 +2631,7 @@
               isApplyingRemote = false;
             }
           },
-          (error) => {
-            console.error('Cloud sync listener error:', error);
-          }
+          (error) => console.error('Cloud sync listener error:', error)
         );
       } catch (err) {
         console.error('Firebase initialization error:', err);
