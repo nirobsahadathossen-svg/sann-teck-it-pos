@@ -102,6 +102,18 @@
             <input id="cm-phone" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="017XX-XXXXXX" />
           </div>
           <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">NID / Passport No. (Verification) *</label>
+            <input id="cm-nid" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="e.g. 1234567890 / A12345678" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Email Address (Optional)</label>
+            <input id="cm-email" type="email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="client@email.com" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Shop / Business Address *</label>
+            <input id="cm-address" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Full shop address (e.g. Main Road, Sonagazi, Feni)" />
+          </div>
+          <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Business Corner *</label>
             <select id="cm-corner" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none">
               <option value="restaurant">Restaurant</option>
@@ -556,6 +568,7 @@
       return {
         _updatedAt: Date.now(),
         adminPin: 'admin123',
+        adminLogo: '',
         clients: [],
         deletedClients: [],
         corners: {
@@ -744,6 +757,9 @@
       document.getElementById('cm-shop').value = c ? c.shopName : '';
       document.getElementById('cm-owner').value = c ? c.owner : '';
       document.getElementById('cm-phone').value = c ? c.phone : '';
+      document.getElementById('cm-nid').value = c ? (c.nidOrPassport || '') : '';
+      document.getElementById('cm-email').value = c ? (c.email || '') : '';
+      document.getElementById('cm-address').value = c ? (c.address || '') : '';
       document.getElementById('cm-corner').value = c ? c.corner : 'restaurant';
       document.getElementById('cm-code').value = c ? c.code : '';
       document.getElementById('cm-tier').value = c ? (c.tier || 'Premium') : 'Premium';
@@ -768,6 +784,9 @@
         shopName: document.getElementById('cm-shop').value.trim(),
         owner: document.getElementById('cm-owner').value.trim(),
         phone: document.getElementById('cm-phone').value.trim(),
+        nidOrPassport: document.getElementById('cm-nid').value.trim(),
+        email: document.getElementById('cm-email').value.trim(),
+        address: document.getElementById('cm-address').value.trim(),
         corner: document.getElementById('cm-corner').value,
         code,
         tier: document.getElementById('cm-tier').value,
@@ -1050,6 +1069,42 @@
       e.target.reset();
     }
 
+    function uploadAdminLogo(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 256;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          state.adminLogo = canvas.toDataURL('image/png', 0.85);
+          saveState();
+          showToast('Admin logo updated successfully!');
+          render();
+        };
+        img.onerror = () => showToast('Invalid image file!', 'error');
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetAdminLogo() {
+      state.adminLogo = '';
+      saveState();
+      showToast('Admin logo reset to default!');
+      render();
+    }
+
     // ---- INVOICE PAD ----
     function openAdminInvoice(clientId) {
       const c = state.clients.find(x => x.id === clientId);
@@ -1072,9 +1127,11 @@
         companyName: 'SANN TECK IT',
         phone: 'Sonagazi, Feni, Bangladesh',
         address: 'Multi-Tenant SaaS POS & Inventory Platform',
-        logo: '',
+        logo: state.adminLogo || '',
         customerName: c.shopName,
-        customerPhone: `${c.owner} • ${c.phone}`,
+        customerPhone: `${c.owner} • ${c.phone}${c.email ? ` • ${c.email}` : ''}`,
+        customerNid: c.nidOrPassport || '',
+        customerAddress: c.address || '',
         footer: `Congratulations! Welcome to SANN TECK IT as a ${c.tier} Member.`,
         items, subtotal, discount, vatPct, vatAmount, total
       });
@@ -1115,11 +1172,13 @@
       document.getElementById('inv-btn-print-icon').innerHTML = iconSVG('print', 'w-3.5 h-3.5');
 
       const watermark = r.logo
-        ? `<img src="${r.logo}" alt="" class="w-72 h-72 object-contain opacity-[0.06] -rotate-12 select-none pointer-events-none" />`
-        : `<div class="text-5xl font-black text-slate-900 opacity-[0.05] -rotate-12 select-none pointer-events-none uppercase tracking-widest text-center">${r.companyName}</div>`;
+        ? `<img src="${r.logo}" alt="" class="w-72 h-72 object-contain opacity-[0.08] -rotate-12 select-none pointer-events-none" />`
+        : (r.isAdminBill
+            ? `<div class="opacity-[0.07] -rotate-12 select-none pointer-events-none flex flex-col items-center">${sannLogoSVG('w-56 h-56')}</div>`
+            : `<div class="text-5xl font-black text-slate-900 opacity-[0.05] -rotate-12 select-none pointer-events-none uppercase tracking-widest text-center">${r.companyName}</div>`);
 
       const brandLogo = r.isAdminBill
-        ? sannLogoSVG('w-12 h-12 shrink-0')
+        ? (state.adminLogo ? `<img src="${state.adminLogo}" class="w-12 h-12 rounded-xl object-contain border border-slate-200 bg-white p-0.5 shrink-0" />` : sannLogoSVG('w-12 h-12 shrink-0'))
         : (r.logo ? `<img src="${r.logo}" class="w-12 h-12 rounded-xl object-contain border border-slate-200" />` : `<div class="w-12 h-12 rounded-xl bg-indigo-600 text-white font-black flex items-center justify-center text-lg">${r.companyName.charAt(0)}</div>`);
 
       const rows = (r.items || []).map((it, i) => `
@@ -1141,6 +1200,16 @@
           <p>1. Monthly subscription must be cleared on or before the 5th of each month to avoid auto-lock.</p>
           <p>2. Technical support &amp; updates are covered under your active SANN TECK IT membership tier.</p>
           <p>3. Client data privacy is strictly protected; SANN TECK IT never accesses internal sales records.</p>
+        </div>
+        <div class="mt-10 pt-4 grid grid-cols-2 gap-10 text-xs">
+          <div class="text-center">
+            <div class="border-t border-slate-800 pt-2 font-bold text-slate-900">Authorized Signature</div>
+            <div class="text-[10px] text-slate-500">SANN TECK IT (Provider)</div>
+          </div>
+          <div class="text-center">
+            <div class="border-t border-slate-800 pt-2 font-bold text-slate-900">Client Signature</div>
+            <div class="text-[10px] text-slate-500">${r.customerName}</div>
+          </div>
         </div>` : '';
 
       const html = `
@@ -1163,10 +1232,14 @@
                 <div class="text-[11px] text-slate-500">Date: ${r.date}</div>
               </div>
             </div>
-
-            <div class="flex justify-between items-center text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
-              <div><span class="text-slate-500 font-medium">Bill To:</span> <span class="font-bold text-slate-900 ml-1">${r.customerName}</span></div>
-              ${r.customerPhone ? `<div class="text-slate-600">${r.customerPhone}</div>` : ''}
+            <div class="flex flex-wrap justify-between items-start gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+              <div>
+                <span class="text-slate-500 font-medium">Bill To:</span>
+                <span class="font-bold text-slate-900 ml-1">${r.customerName}</span>
+                ${r.customerAddress ? `<div class="text-[11px] text-slate-600 mt-0.5">${r.customerAddress}</div>` : ''}
+                ${r.customerNid ? `<div class="text-[11px] font-mono font-semibold text-slate-700 mt-0.5">NID / Passport: ${r.customerNid}</div>` : ''}
+              </div>
+              ${r.customerPhone ? `<div class="text-slate-600 text-right">${r.customerPhone}</div>` : ''}
             </div>
 
             <table class="w-full text-xs border-collapse">
@@ -2028,6 +2101,22 @@
       } else {
         body = `
           <div class="max-w-md space-y-5">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('settings', 'w-4 h-4 text-indigo-600')} Admin Profile Logo</h3>
+              <p class="text-xs text-slate-500">Upload or update your SANN TECK IT logo. It will appear on the Admin header and official client invoices.</p>
+              <div class="flex items-center gap-4 pt-1">
+                ${state.adminLogo
+                  ? `<img src="${state.adminLogo}" class="w-16 h-16 rounded-xl object-contain border border-slate-200 bg-white p-1" />`
+                  : sannLogoSVG('w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 p-1.5')}
+                <div class="flex flex-col gap-2">
+                  <label class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer text-center">
+                    Upload New Logo
+                    <input type="file" accept="image/*" onchange="uploadAdminLogo(event)" class="hidden" />
+                  </label>
+                  ${state.adminLogo ? `<button type="button" onclick="resetAdminLogo()" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Reset to Default</button>` : ''}
+                </div>
+              </div>
+            </div>
             <form onsubmit="changeAdminPassword(event)" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
               <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">${iconSVG('lock', 'w-4 h-4 text-sky-600')} Change Super Admin PIN</h3>
               <div class="relative">
@@ -2055,7 +2144,7 @@
       return `
         <header class="bg-gradient-to-r from-slate-950 via-slate-900 to-sky-950 border-b border-sky-500/20 text-white px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print shadow-xl">
           <div class="flex items-center gap-3">
-            <div class="logo-glow">${sannLogoSVG('w-9 h-9 bg-white/95 rounded-xl p-1')}</div>
+            <div class="logo-glow">${state.adminLogo ? `<img src="${state.adminLogo}" class="w-9 h-9 bg-white/95 rounded-xl object-contain p-1" />` : sannLogoSVG('w-9 h-9 bg-white/95 rounded-xl p-1')}</div>
             <div>
               <div class="font-black text-sm tracking-tight">SANN TECK IT <span class="text-sky-400 font-semibold text-xs ml-1">Super Admin</span></div>
               <div class="text-[11px] text-slate-400 flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Client Access &amp; Subscription Control — Privacy Protected</div>
@@ -2464,7 +2553,7 @@
             ${cfg.logo ? `<img src="${cfg.logo}" class="w-9 h-9 rounded-xl object-contain bg-white p-0.5" />` : `<div class="w-9 h-9 rounded-xl bg-gradient-to-br ${cMeta.color} flex items-center justify-center">${iconSVG(cMeta.icon, 'w-5 h-5')}</div>`}
             <div>
               <div class="font-black text-sm">${cfg.companyName}</div>
-              <div class="text-[11px] text-slate-400">${cMeta.name} (${cMeta.bn}) • Powered by SANN TECK IT</div>
+              <div class="text-[11px] text-slate-400">${cMeta.name} (${cMeta.bn})${cfg.address ? ` • ${cfg.address}` : ''}</div>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
