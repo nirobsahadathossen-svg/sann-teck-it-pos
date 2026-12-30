@@ -1853,6 +1853,43 @@
         ]
       );
     }
+    function exportClientSummaryCSV() {
+      const c = state.corners[session.activeCorner];
+      ensureCornerArrays(c);
+      const completedSales = c.sales.filter(s => s.status !== 'cancelled');
+      const cancelledSales = c.sales.filter(s => s.status === 'cancelled');
+      const totalSalesRev = completedSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+      const totalDiscount = completedSales.reduce((sum, s) => sum + Number(s.discount || 0), 0);
+      const totalVat = completedSales.reduce((sum, s) => sum + Number(s.vatAmount || 0), 0);
+      const totalServiceIncome = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => i.isService).reduce((is, it) => is + (it.qty * it.price), 0), 0);
+      const totalCancelledAmt = cancelledSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+      const totalWastageLoss = c.wastage.filter(w => w.status !== 'deleted').reduce((sum, w) => sum + Number(w.cost || 0), 0);
+      const totalRawInQty = c.stockLogs.filter(l => l.type === 'RAW_IN').reduce((sum, l) => sum + Number(l.qty || 0), 0);
+      const totalRawOutQty = c.stockLogs.filter(l => l.type === 'RAW_OUT').reduce((sum, l) => sum + Number(l.qty || 0), 0);
+      const totalSoldQty = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => !i.isService).reduce((is, it) => is + Number(it.qty || 0), 0), 0);
+      const estCogs = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => !i.isService).reduce((is, it) => {
+        const prod = c.products.find(p => p.id === it.id);
+        return is + (Number(prod?.cost || 0) * Number(it.qty || 0));
+      }, 0), 0);
+      const netProfit = totalSalesRev - estCogs - totalWastageLoss - totalVat;
+      downloadCSV(`${session.activeCorner}_business_summary_${new Date().toISOString().slice(0, 10)}.csv`, [
+        ['Metric', 'Value'],
+        ['Completed Sales Orders', completedSales.length],
+        ['Total Sales Revenue (BDT)', totalSalesRev],
+        ['Service Income Included (BDT)', totalServiceIncome],
+        ['Total Discounts Given (BDT)', totalDiscount],
+        ['Total VAT Collected (BDT)', totalVat],
+        ['Cancelled Orders Count', cancelledSales.length],
+        ['Cancelled Orders Value (BDT)', totalCancelledAmt],
+        ['Total Production / Raw In Qty', totalRawInQty],
+        ['Total Raw Out Qty', totalRawOutQty],
+        ['Total Product Units Sold', totalSoldQty],
+        ['Estimated Product Cost (COGS) (BDT)', estCogs],
+        ['Total Wastage Loss (BDT)', totalWastageLoss],
+        ['Estimated Net Profit (BDT)', netProfit]
+      ]);
+      showToast('Business Summary Excel (.csv) downloaded!');
+    }
     function exportRevenueCSV() {
       const rows = [
         ['Status', 'Shop Name', 'Owner', 'Phone', 'Corner', 'Access Code', 'Tier', 'Payment Date', 'Month (MM-YYYY)', 'Amount (BDT)', 'Delete Reason']
@@ -2420,6 +2457,83 @@
               </table>
             </div>
           </div>`;
+      } else if (session.clientTab === 'summary') {
+        const completedSales = cData.sales.filter(s => s.status !== 'cancelled');
+        const cancelledSales = cData.sales.filter(s => s.status === 'cancelled');
+        const todayStr = new Date().toLocaleDateString('en-US');
+        const todaySalesRev = completedSales.filter(s => s.date === todayStr).reduce((sum, s) => sum + Number(s.total || 0), 0);
+        const totalSalesRev = completedSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+        const totalDiscount = completedSales.reduce((sum, s) => sum + Number(s.discount || 0), 0);
+        const totalVat = completedSales.reduce((sum, s) => sum + Number(s.vatAmount || 0), 0);
+        const totalServiceIncome = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => i.isService).reduce((is, it) => is + (it.qty * it.price), 0), 0);
+        const totalCancelledAmt = cancelledSales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+        const activeWastage = cData.wastage.filter(w => w.status !== 'deleted');
+        const totalWastageLoss = activeWastage.reduce((sum, w) => sum + Number(w.cost || 0), 0);
+        const totalWastageQty = activeWastage.reduce((sum, w) => sum + Number(w.qty || 0), 0);
+        const totalRawInQty = cData.stockLogs.filter(l => l.type === 'RAW_IN').reduce((sum, l) => sum + Number(l.qty || 0), 0);
+        const totalRawOutQty = cData.stockLogs.filter(l => l.type === 'RAW_OUT').reduce((sum, l) => sum + Number(l.qty || 0), 0);
+        const totalSoldQty = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => !i.isService).reduce((is, it) => is + Number(it.qty || 0), 0), 0);
+        const estCogs = completedSales.reduce((sum, s) => sum + (s.items || []).filter(i => !i.isService).reduce((is, it) => {
+          const prod = cData.products.find(p => p.id === it.id);
+          return is + (Number(prod?.cost || 0) * Number(it.qty || 0));
+        }, 0), 0);
+        const netProfit = totalSalesRev - estCogs - totalWastageLoss - totalVat;
+
+        tabContent = `
+          <div class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-lg font-extrabold text-slate-900">Business Summary &amp; Accounts</h2>
+                <p class="text-xs text-slate-500">Complete overview of sales, service income, production (Raw In/Out), wastage &amp; estimated profit.</p>
+              </div>
+              <button onclick="exportClientSummaryCSV()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">${iconSVG('download', 'w-4 h-4')} Export Summary (.csv)</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="bg-gradient-to-br from-emerald-600 to-teal-700 text-white p-5 rounded-2xl shadow-md">
+                <div class="text-xs font-semibold text-emerald-100">Total Sales Revenue</div>
+                <div class="text-2xl font-black mt-1">${money(totalSalesRev)}</div>
+                <div class="text-[11px] text-emerald-100 mt-1">Today: <b>${money(todaySalesRev)}</b> • ${completedSales.length} orders</div>
+              </div>
+              <div class="bg-gradient-to-br from-indigo-600 to-sky-700 text-white p-5 rounded-2xl shadow-md">
+                <div class="text-xs font-semibold text-indigo-100">Estimated Net Profit</div>
+                <div class="text-2xl font-black mt-1">${money(netProfit)}</div>
+                <div class="text-[11px] text-indigo-100 mt-1">After COGS, VAT &amp; Wastage</div>
+              </div>
+              <div class="bg-gradient-to-br from-rose-600 to-pink-700 text-white p-5 rounded-2xl shadow-md">
+                <div class="text-xs font-semibold text-rose-100">Wastage &amp; Loss</div>
+                <div class="text-2xl font-black mt-1">${money(totalWastageLoss)}</div>
+                <div class="text-[11px] text-rose-100 mt-1">${activeWastage.length} entries • ${totalWastageQty} qty</div>
+              </div>
+              <div class="bg-gradient-to-br from-slate-800 to-slate-900 text-white p-5 rounded-2xl shadow-md">
+                <div class="text-xs font-semibold text-slate-300">Cancelled Orders</div>
+                <div class="text-2xl font-black mt-1">${money(totalCancelledAmt)}</div>
+                <div class="text-[11px] text-slate-400 mt-1">${cancelledSales.length} cancelled bill(s)</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                <h3 class="text-sm font-extrabold text-slate-900">Production &amp; Stock Movement</h3>
+                <div class="space-y-2 text-xs">
+                  <div class="flex justify-between p-2.5 rounded-xl bg-emerald-50 border border-emerald-200"><span class="font-semibold text-emerald-800">Total Production / Raw In</span><span class="font-black text-emerald-900">${totalRawInQty} Qty</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-orange-50 border border-orange-200"><span class="font-semibold text-orange-800">Total Raw Out / Used</span><span class="font-black text-orange-900">${totalRawOutQty} Qty</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-sky-50 border border-sky-200"><span class="font-semibold text-sky-800">Total Product Units Sold</span><span class="font-black text-sky-900">${totalSoldQty} Qty</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-rose-50 border border-rose-200"><span class="font-semibold text-rose-800">Total Wastage Quantity</span><span class="font-black text-rose-900">${totalWastageQty} Qty</span></div>
+                </div>
+              </div>
+
+              <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+                <h3 class="text-sm font-extrabold text-slate-900">Income &amp; Expense Breakdown</h3>
+                <div class="space-y-2 text-xs">
+                  <div class="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="font-semibold text-slate-600">Service / Repair Income</span><span class="font-black text-cyan-700">${money(totalServiceIncome)}</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="font-semibold text-slate-600">Estimated Product Cost (COGS)</span><span class="font-black text-slate-900">${money(estCogs)}</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="font-semibold text-slate-600">Total Discounts Given</span><span class="font-black text-amber-700">${money(totalDiscount)}</span></div>
+                  <div class="flex justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="font-semibold text-slate-600">Total VAT / Tax Collected</span><span class="font-black text-slate-800">${money(totalVat)}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>`;
       } else {
         const openFolder = session.activeSettingsFolder;
         tabContent = `
@@ -2562,6 +2676,7 @@
               ['inventory', 'Inventory', 'box'],
               ['sales', 'Sales History', 'history'],
               ['wastage', 'Wastage', 'alert'],
+              ['summary', 'Summary / Accounts', 'dashboard'],
               ['settings', 'Settings', 'settings']
             ].map(([id, label, ic]) => `
               <button onclick="session.clientTab='${id}';render()" class="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${session.clientTab === id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-800'}">${iconSVG(ic, 'w-3.5 h-3.5')} ${label}</button>
